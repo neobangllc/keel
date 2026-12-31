@@ -292,6 +292,10 @@ def _cmd_sync(args: argparse.Namespace) -> int:
     return 1 if (report.degraded and args.strict) else 0
 
 
+def _env_present(name: str) -> bool:
+    return bool(os.environ.get(name, "").strip())
+
+
 def _cmd_ai(args: argparse.Namespace) -> int:
     git = Git.discover()
     cfg = config_mod.load(git.root)
@@ -310,16 +314,17 @@ def _cmd_ai(args: argparse.Namespace) -> int:
     )
     print(f"endpoint:  {ai.base_url or 'official endpoint'}")
     print(f"model:     {ai.model}")
-    if ai.api_key_env:
-        state = "set" if os.environ.get(ai.api_key_env, "").strip() else "NOT SET"
-        print(f"key:       {ai.api_key_env} ({state})")
+    name = ai.variable_name
+    if name:
+        state = "set" if _env_present(name) else "NOT SET"
+        print(f"key:       {name} ({state})")
     else:
         print("key:       none (api_key_env is empty)")
     try:
         response = ai_review.ping(ai, os.environ)
     except MissingCredentials:
         print(
-            f"\nfailed: {ai.api_key_env} is not set; export it (locally) or add it as a GitHub Actions secret"
+            f"\nfailed: {name} is not set; export it (locally) or add it as a GitHub Actions secret"
         )
         return 1
     except ProviderError as exc:

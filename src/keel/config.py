@@ -105,6 +105,11 @@ class ResolvedAI:
     max_output_tokens: int
 
     @property
+    def variable_name(self) -> str:
+        """Name of the environment variable that holds the key (never its value)."""
+        return self.api_key_env
+
+    @property
     def official_anthropic(self) -> bool:
         """Anthropic-only features (prompt caching, server-side fallbacks) are sent only here."""
         return self.api == providers.ANTHROPIC and self.base_url is None

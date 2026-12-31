@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from keel.ai.provider import MissingDependency, ProviderError, ReviewRequest, ReviewResponse
+from keel.ai.base import MissingDependency, ProviderError, ReviewRequest, ReviewResponse
 
 # Models that accept server-side refusal fallbacks (`fallbacks: "default"`, beta
 # server-side-fallback-2026-07-01); see "Refusals and fallback" in the Claude API docs:

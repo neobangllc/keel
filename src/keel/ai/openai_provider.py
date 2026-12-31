@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from keel.ai.provider import MissingDependency, ProviderError, ReviewRequest, ReviewResponse
+from keel.ai.base import MissingDependency, ProviderError, ReviewRequest, ReviewResponse
 
 FORMATS = ("json_schema", "json_object", "text")
 
