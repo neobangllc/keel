@@ -7,6 +7,19 @@ reusable-workflow inputs are the public API.
 
 ## [Unreleased]
 
+### Changed (breaking)
+
+- keel 4 is a Python package (`src/keel`, typed, `uv tool install` / `pipx`) instead of a
+  bash script with embedded Python. The v3 Copier template, bash CLI and reusable
+  workflows are removed from `main`; the `v3` branch keeps them unchanged.
+
+### Added
+
+- Quality gates for keel itself: ruff, mypy (strict), pytest with a 90% branch-coverage
+  gate on Linux and macOS for Python 3.11–3.14, actionlint and zizmor, CodeQL, OpenSSF
+  Scorecard, Dependabot for GitHub Actions and uv. Every third-party action is pinned to
+  a full commit SHA.
+
 ## [3.0.0] — 2026-12-24
 
 keel 3.0 is the **code review layer** only: whether a pull request can merge.
