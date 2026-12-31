@@ -21,7 +21,7 @@ from keel.ai.provider import (
     get_provider,
 )
 from keel.ai.review import SCHEMA, build_context, make_reviewer, parse_answer
-from keel.config import AISettings
+from keel.config import AISettings, ResolvedAI, resolve_ai
 from keel.context import RunContext
 from keel.errors import ConfigError
 from keel.repo import Git
@@ -151,7 +151,7 @@ def test_review_skips_and_errors(repo: Repo) -> None:
     empty = RunContext(Stage.PR, "feat", "main", ctx.base_sha, (), ("other.txt",), ci=False)
     assert review(action, empty).summary == "no changes to review"
 
-    def missing(_s: AISettings, _e: Mapping[str, str]) -> Any:
+    def missing(_s: ResolvedAI, _e: Mapping[str, str]) -> Any:
         raise MissingDependency("pip install 'keel-review[ai]'")
 
     assert (
@@ -159,7 +159,7 @@ def test_review_skips_and_errors(repo: Repo) -> None:
         in make_reviewer(git, AISettings(), env={}, provider_factory=missing)(action, ctx).summary
     )
 
-    def broken(_s: AISettings, _e: Mapping[str, str]) -> Any:
+    def broken(_s: ResolvedAI, _e: Mapping[str, str]) -> Any:
         raise ProviderError("unknown provider")
 
     assert (
@@ -189,24 +189,43 @@ def test_blocking_ai_action(repo: Repo) -> None:
     assert r.status is Status.FAILED and r.blocking_failure
 
 
-def test_parse_answer_ignores_junk() -> None:
+def test_parse_answer_is_strict() -> None:
     action = make("---\n---\nRule.\n", "r")
-    verdict, summary, findings = parse_answer(
-        json.dumps(
-            {"verdict": "pass", "findings": [1, {"message": ""}, {"message": "m", "line": "x"}]}
-        ),
-        action,
-    )
+    ok = json.dumps({"verdict": "pass", "findings": [{"message": "m", "line": "x", "path": ""}]})
+    verdict, summary, findings = parse_answer(ok, action)
     assert (verdict, summary) == ("pass", "")
     assert [(f.message, f.line, f.path) for f in findings] == [("m", None, None)]
+    fenced = "```json\n" + json.dumps({"verdict": "fail", "summary": "s", "findings": []}) + "\n```"
+    assert parse_answer(fenced, action)[0] == "fail"
+    prose = (
+        "Here is my review:\n"
+        + json.dumps({"verdict": "pass", "summary": "", "findings": []})
+        + "\nThanks"
+    )
+    assert parse_answer(prose, action)[0] == "pass"
+    for bad, message in (
+        ("", "empty answer"),
+        ("looks good to me", "not valid JSON"),
+        ("[1, 2]", "not a JSON object"),
+        (json.dumps({"verdict": "ok"}), "no verdict"),
+        (json.dumps({"verdict": "pass", "summary": 3}), "non-text summary"),
+        (json.dumps({"verdict": "pass", "findings": {}}), "not a list"),
+        (json.dumps({"verdict": "pass", "findings": [1]}), "finding 1 .* no message"),
+        (
+            json.dumps({"verdict": "pass", "findings": [{"message": "m", "severity": "info"}]}),
+            "severity 'info'",
+        ),
+    ):
+        with pytest.raises(ProviderError, match=message):
+            parse_answer(bad, action)
 
 
 def test_get_provider() -> None:
     with pytest.raises(MissingCredentials):
-        get_provider(AISettings(), {})
-    with pytest.raises(ProviderError, match="unknown AI provider"):
-        get_provider(AISettings(provider="other"), {"ANTHROPIC_API_KEY": "k"})
-    assert isinstance(get_provider(AISettings(), {"ANTHROPIC_API_KEY": "k"}), AnthropicProvider)
+        get_provider(resolve_ai(AISettings()), {})
+    assert isinstance(
+        get_provider(resolve_ai(AISettings()), {"ANTHROPIC_API_KEY": "k"}), AnthropicProvider
+    )
     assert provider_mod.ReviewResponse("t", "m").input_tokens == 0
 
 

@@ -1,3 +1,15 @@
+# Migration guides
+
+## keel 4.0 → 4.1
+
+Nothing to change: a 4.0 `.keel/config.yml` works as before (Anthropic,
+`claude-sonnet-5-5`, `ANTHROPIC_API_KEY`). To use another provider, set `ai.provider` and
+`ai.model` (and the matching secret), see [AI review → Providers](ai-review.md#providers),
+run `keel sync`, and check the setup with `keel ai test`. When installing keel yourself
+with an OpenAI-format provider, add the extra: `uv tool install 'keel-review[ai,openai]'`.
+One behaviour change: AI answers are validated strictly; malformed findings now make the
+action error instead of being dropped silently.
+
 # Migrating from keel 3 to keel 4
 
 keel 4 replaces `keel.yml`, presets and implicit rules with documents: `.keel/config.yml`

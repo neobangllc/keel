@@ -14,6 +14,7 @@ Exit codes: `0` success, `1` a blocking check failed (or `--strict` was not sati
 | [`sync`](#keel-sync) | generate the workflow, pre-push hook and ruleset |
 | [`action`](#keel-action) | create and manage action documents |
 | [`rfc`](#keel-rfc) | create and manage RFCs |
+| [`ai test`](#keel-ai-test) | check the AI provider, key, endpoint and model |
 | [`arch-check`](#keel-arch-check) | deterministic architecture check |
 | [`scan`](#keel-scan) | regex check that emits findings |
 | [`baseline`](#keel-baseline) | record or prune accepted findings |
@@ -100,6 +101,18 @@ keel rfc status N draft|accepted|superseded [--by M]
 `new` copies `docs/rfc/0000-template.md` (or the built-in template) to
 `docs/rfc/NNNN-<slug>.md` with `status: draft`. Accepted RFCs are context for people, AI
 assistants and AI review actions; drafts are not.
+
+## keel ai test
+
+```text
+keel ai test [--action NAME]
+```
+
+Sends one tiny request with the provider settings from `.keel/config.yml` (or, with
+`--action`, from that AI action's `ai:` override) and prints the provider, endpoint, model,
+whether the key variable is set, and the tokens used. Exit 0 when the request works, 1 when
+it does not (missing key, wrong endpoint or model, unexpected answer), 2 for configuration
+errors. See [AI review](ai-review.md#providers).
 
 ## keel arch-check
 

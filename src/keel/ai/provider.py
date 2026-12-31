@@ -1,4 +1,8 @@
-"""The provider interface. keel ships an Anthropic implementation; others plug in here."""
+"""The provider interface and the factory that builds an adapter for a resolved provider.
+
+There are two adapters, one per API format: Anthropic Messages and OpenAI Chat Completions.
+Every preset in :mod:`keel.providers` maps onto one of them.
+"""
 
 from __future__ import annotations
 
@@ -6,12 +10,13 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from keel.config import AISettings
+from keel import providers
+from keel.config import ResolvedAI
 from keel.errors import KeelError
 
 
 class ProviderError(KeelError):
-    """The provider could not produce a review (network, API error, refusal)."""
+    """The provider could not produce a review (network, API error, refusal, bad answer)."""
 
 
 class MissingCredentials(ProviderError):
@@ -33,7 +38,7 @@ class ReviewRequest:
 
 @dataclass(frozen=True)
 class ReviewResponse:
-    text: str  # JSON text matching the schema
+    text: str  # JSON text, expected to match the schema
     model: str
     input_tokens: int = 0
     output_tokens: int = 0
@@ -46,12 +51,21 @@ class Provider(Protocol):
     def review(self, request: ReviewRequest) -> ReviewResponse: ...
 
 
-def get_provider(settings: AISettings, env: Mapping[str, str]) -> Provider:
-    key = env.get(settings.api_key_env, "").strip()
+def api_key(ai: ResolvedAI, env: Mapping[str, str]) -> str:
+    if not ai.api_key_env:
+        return ""
+    key = env.get(ai.api_key_env, "").strip()
     if not key:
-        raise MissingCredentials(f"{settings.api_key_env} is not set")
-    if settings.provider == "anthropic":
+        raise MissingCredentials(f"{ai.api_key_env} is not set")
+    return key
+
+
+def get_provider(ai: ResolvedAI, env: Mapping[str, str]) -> Provider:
+    key = api_key(ai, env)
+    if ai.api == providers.ANTHROPIC:
         from keel.ai.anthropic_provider import AnthropicProvider  # noqa: PLC0415 - optional dependency
 
-        return AnthropicProvider(api_key=key)
-    raise ProviderError(f"unknown AI provider {settings.provider!r} (supported: anthropic)")
+        return AnthropicProvider(api_key=key, base_url=ai.base_url)
+    from keel.ai.openai_provider import OpenAIProvider  # noqa: PLC0415 - optional dependency
+
+    return OpenAIProvider(api_key=key, base_url=ai.base_url, extra=ai.extra)

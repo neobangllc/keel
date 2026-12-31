@@ -19,6 +19,7 @@ ai:
   provider: anthropic
   model: claude-sonnet-5-5
   api_key_env: ANTHROPIC_API_KEY
+  base_url: https://api.anthropic.com
   max_diff_chars: 60000
   max_doc_chars: 40000
   max_output_tokens: 4000
@@ -43,9 +44,10 @@ runs_on: ubuntu-latest
 | `merge.require_code_owner_review` | `false` | Require a CODEOWNERS review. |
 | `merge.admin_bypass` | `true` | Repository admins may merge a pull request without the checks (never push directly). |
 | `merge.required_checks` | `[]` | Status checks required besides keel's `verify` (for other workflows). |
-| `ai.provider` | `anthropic` | AI provider for actions without `run:`. |
-| `ai.model` | `claude-sonnet-5-5` | Model name passed to the provider. |
-| `ai.api_key_env` | `ANTHROPIC_API_KEY` | Environment variable (a GitHub Actions secret in CI) holding the key. Without it AI actions are skipped. |
+| `ai.provider` | `anthropic` | AI provider preset for actions without `run:`: `anthropic`, `openai`, `gemini`, `deepseek`, `qwen`, `kimi`, `zhipu`, `openrouter`, `ollama`, `openai-compatible`, `anthropic-compatible` ([table](ai-review.md#providers)). |
+| `ai.model` | `claude-sonnet-5-5` for `anthropic`; required otherwise | Model name passed to the provider. |
+| `ai.api_key_env` | the preset's variable (e.g. `ANTHROPIC_API_KEY`) | Environment variable (a GitHub Actions secret in CI) holding the key; `''` when the endpoint needs no key. Without the key AI actions are skipped. |
+| `ai.base_url` | the preset's endpoint | API endpoint, for other regions, gateways or self-hosted servers. Setting it on `anthropic` turns off Anthropic-only features (prompt caching, server-side fallbacks). |
 | `ai.max_diff_chars` | `60000` | The diff sent to the model is cut at this size; the cut is reported. |
 | `ai.max_doc_chars` | `40000` | Budget for `docs/architecture.md` plus accepted RFCs. |
 | `ai.max_output_tokens` | `4000` | Maximum length of the model's answer. |
@@ -57,4 +59,5 @@ runs_on: ubuntu-latest
 | `runs_on` | `ubuntu-latest` | Runner label for generated jobs. |
 
 After changing the file, run `keel sync` (and `keel sync --github` for merge settings and
-rulesets).
+rulesets). An AI action can override `provider`, `model`, `api_key_env` and `base_url` in
+its own frontmatter (`ai:`); see [AI review](ai-review.md#providers).

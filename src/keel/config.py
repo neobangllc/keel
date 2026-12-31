@@ -15,12 +15,13 @@ from typing import Any
 
 import yaml
 
+from keel import providers
 from keel.errors import ConfigError
 
 CONFIG_PATH = Path(".keel/config.yml")
 MERGE_METHODS = ("squash", "merge", "rebase")
 FORMAT_HOOK_MODES = ("off", "changed-lines", "file")
-DEFAULT_MODEL = "claude-sonnet-5-5"
+DEFAULT_MODEL = providers.DEFAULT_MODEL
 _SHA = re.compile(r"^[0-9a-f]{40}$")
 
 
@@ -68,12 +69,133 @@ class MergePolicy:
 
 @dataclass(frozen=True)
 class AISettings:
-    provider: str = "anthropic"
-    model: str = DEFAULT_MODEL
-    api_key_env: str = "ANTHROPIC_API_KEY"
+    """``ai:`` as written in ``.keel/config.yml``; ``None`` means "the preset's default"."""
+
+    provider: str = providers.DEFAULT_PROVIDER
+    model: str | None = None
+    api_key_env: str | None = None
+    base_url: str | None = None
     max_diff_chars: int = 60_000
     max_doc_chars: int = 40_000
     max_output_tokens: int = 4_000
+
+
+@dataclass(frozen=True)
+class AIOverride:
+    """``ai:`` in an action's frontmatter: replaces the matching global settings."""
+
+    provider: str | None = None
+    model: str | None = None
+    api_key_env: str | None = None
+    base_url: str | None = None
+
+
+@dataclass(frozen=True)
+class ResolvedAI:
+    """The provider an AI action actually uses, with every preset default filled in."""
+
+    provider: str
+    api: str  # providers.ANTHROPIC or providers.OPENAI
+    model: str
+    api_key_env: str  # "" = no key needed
+    base_url: str | None  # None = the SDK's official endpoint
+    extra: str
+    max_diff_chars: int
+    max_doc_chars: int
+    max_output_tokens: int
+
+    @property
+    def official_anthropic(self) -> bool:
+        """Anthropic-only features (prompt caching, server-side fallbacks) are sent only here."""
+        return self.api == providers.ANTHROPIC and self.base_url is None
+
+
+AI_FIELDS = {"provider", "model", "api_key_env", "base_url"}
+_ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def parse_ai_fields(data: dict[str, Any], where: str) -> dict[str, Any]:
+    """Validate provider / model / api_key_env / base_url (shared by config and actions)."""
+    out: dict[str, Any] = {}
+    if "provider" in data:
+        name = data["provider"]
+        if not isinstance(name, str) or not providers.known(name):
+            known = ", ".join(providers.PRESETS)
+            raise ConfigError(
+                f"{where}.provider: unknown provider {name!r}{providers.suggest(str(name))} (known: {known})"
+            )
+        out["provider"] = name
+    if "model" in data:
+        if not isinstance(data["model"], str) or not data["model"].strip():
+            raise ConfigError(f"{where}.model must be a non-empty string")
+        out["model"] = data["model"].strip()
+    if "api_key_env" in data:
+        env = data["api_key_env"]
+        if env is None:
+            env = ""
+        if not isinstance(env, str) or (env and not _ENV_NAME.match(env)):
+            raise ConfigError(
+                f"{where}.api_key_env must be an environment variable name, or '' when no key is needed"
+            )
+        out["api_key_env"] = env
+    if "base_url" in data:
+        url = data["base_url"]
+        if not isinstance(url, str) or not re.match(r"^https?://\S+$", url):
+            raise ConfigError(f"{where}.base_url must be an http(s) URL")
+        out["base_url"] = url
+    return out
+
+
+def resolve_ai(
+    settings: AISettings, override: AIOverride | None = None, *, where: str = "ai"
+) -> ResolvedAI:
+    """Fill in preset defaults. Raises ConfigError with an example when something is missing."""
+    provider, model, key_env, base_url = (
+        settings.provider,
+        settings.model,
+        settings.api_key_env,
+        settings.base_url,
+    )
+    if override is not None:
+        if override.provider is not None and override.provider != provider:
+            # Another provider: the global model, key and endpoint belong to the old one.
+            provider, model, key_env, base_url = override.provider, None, None, None
+        model = override.model if override.model is not None else model
+        key_env = override.api_key_env if override.api_key_env is not None else key_env
+        base_url = override.base_url if override.base_url is not None else base_url
+    preset = providers.PRESETS[provider]
+    model = model or preset.default_model
+    if not model:
+        raise ConfigError(
+            f"{where}: provider {provider!r} needs a model; for example\n"
+            f"  ai:\n    provider: {provider}\n    model: <a model name from {preset.docs}>"
+        )
+    if base_url is None:
+        if preset.base_url_required:
+            raise ConfigError(
+                f"{where}: provider {provider!r} needs base_url; for example\n"
+                f"  ai:\n    provider: {provider}\n    base_url: https://llm.example.com/v1\n"
+                f"    model: {model}\n    api_key_env: MY_LLM_API_KEY"
+            )
+        base_url = preset.base_url
+    if key_env is None:
+        key_env = preset.api_key_env
+    if key_env is None:
+        raise ConfigError(
+            f"{where}: provider {provider!r} needs api_key_env (the environment variable / GitHub "
+            "secret holding the key), or api_key_env: '' when the endpoint needs no key"
+        )
+    return ResolvedAI(
+        provider=provider,
+        api=preset.api,
+        model=model,
+        api_key_env=key_env,
+        base_url=base_url,
+        extra=preset.extra,
+        max_diff_chars=settings.max_diff_chars,
+        max_doc_chars=settings.max_doc_chars,
+        max_output_tokens=settings.max_output_tokens,
+    )
 
 
 @dataclass(frozen=True)
@@ -199,24 +321,8 @@ def _parse_merge(value: Any, where: str) -> MergePolicy:
 
 def _parse_ai(value: Any, where: str) -> AISettings:
     data = _mapping(value, where)
-    check_keys(
-        data,
-        {
-            "provider",
-            "model",
-            "api_key_env",
-            "max_diff_chars",
-            "max_doc_chars",
-            "max_output_tokens",
-        },
-        where,
-    )
-    kwargs: dict[str, Any] = {}
-    for key in ("provider", "model", "api_key_env"):
-        if key in data:
-            if not isinstance(data[key], str) or not data[key]:
-                raise ConfigError(f"{where}.{key} must be a non-empty string")
-            kwargs[key] = data[key]
+    check_keys(data, {*AI_FIELDS, "max_diff_chars", "max_doc_chars", "max_output_tokens"}, where)
+    kwargs: dict[str, Any] = parse_ai_fields(data, where)
     if "max_diff_chars" in data:
         kwargs["max_diff_chars"] = _int(
             data["max_diff_chars"], f"{where}.max_diff_chars", 1_000, 2_000_000

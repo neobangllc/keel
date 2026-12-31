@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
@@ -16,10 +17,11 @@ from keel.ai.provider import (
     Provider,
     ProviderError,
     ReviewRequest,
+    ReviewResponse,
     get_provider,
 )
 from keel.arch.model import ARCH_DOC
-from keel.config import AISettings
+from keel.config import AISettings, ResolvedAI, resolve_ai
 from keel.context import RunContext
 from keel.findings import Finding, with_fingerprints
 from keel.repo import Git
@@ -72,7 +74,9 @@ def _truncate(text: str, limit: int) -> tuple[str, bool]:
     return text[: cut if cut > 0 else limit], True
 
 
-def build_context(root: Path, action: Action, settings: AISettings) -> tuple[str, list[str]]:
+def build_context(
+    root: Path, action: Action, settings: AISettings | ResolvedAI
+) -> tuple[str, list[str]]:
     notes: list[str] = []
     budget = settings.max_doc_chars
     parts = [
@@ -98,7 +102,7 @@ def build_context(root: Path, action: Action, settings: AISettings) -> tuple[str
 
 
 def build_prompt(
-    git: Git, action: Action, ctx: RunContext, settings: AISettings
+    git: Git, action: Action, ctx: RunContext, settings: AISettings | ResolvedAI
 ) -> tuple[str, list[str], bool]:
     files = [f for f in ctx.changed_files if not action.paths or globs.match_any(f, action.paths)]
     diff = ""
@@ -139,28 +143,97 @@ def build_prompt(
     return prompt, notes, cut
 
 
+_FENCE = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.S)
+
+
+def _snippet(text: str) -> str:
+    flat = " ".join(text.split())
+    return flat[:200] + ("…" if len(flat) > 200 else "")
+
+
 def parse_answer(text: str, action: Action) -> tuple[str, str, list[Finding]]:
+    """Parse and validate the model's answer. Anything malformed is an error, never a pass."""
+    raw = text.strip()
+    fenced = _FENCE.match(raw)
+    if fenced:
+        raw = fenced.group(1)
+    elif not raw.startswith("{") and "{" in raw and "}" in raw:
+        raw = raw[raw.index("{") : raw.rindex("}") + 1]  # prose around a JSON object
+    if not raw:
+        raise ProviderError("the model returned an empty answer")
     try:
-        data = json.loads(text)
+        data = json.loads(raw)
     except ValueError as exc:
-        raise ProviderError(f"the model returned invalid JSON: {exc}") from exc
-    if not isinstance(data, dict) or data.get("verdict") not in ("pass", "fail"):
-        raise ProviderError("the model's answer does not match the review schema")
+        raise ProviderError(
+            f"the model's answer is not valid JSON ({exc}): {_snippet(text)}"
+        ) from exc
+    if not isinstance(data, dict):
+        raise ProviderError(f"the model's answer is not a JSON object: {_snippet(text)}")
+    if data.get("verdict") not in ("pass", "fail"):
+        raise ProviderError(f"the model's answer has no verdict 'pass' or 'fail': {_snippet(text)}")
+    summary = data.get("summary", "")
+    if not isinstance(summary, str):
+        raise ProviderError("the model's answer has a non-text summary")
+    items = data.get("findings", [])
+    if not isinstance(items, list):
+        raise ProviderError("the model's answer has 'findings' that is not a list")
     findings: list[Finding] = []
-    for item in data.get("findings") or []:
-        if not isinstance(item, dict) or not item.get("message"):
-            continue
+    for idx, item in enumerate(items):
+        if (
+            not isinstance(item, dict)
+            or not isinstance(item.get("message"), str)
+            or not item["message"].strip()
+        ):
+            raise ProviderError(
+                f"finding {idx + 1} in the model's answer has no message: {_snippet(json.dumps(item))}"
+            )
         line = item.get("line")
+        path = item.get("path")
+        severity = item.get("severity", "error")
+        if severity not in ("error", "warning"):
+            raise ProviderError(
+                f"finding {idx + 1} has severity {severity!r} (expected error or warning)"
+            )
         findings.append(
             Finding(
                 rule=action.name,
-                message=str(item["message"]),
-                path=str(item.get("path") or "") or None,
-                line=line if isinstance(line, int) and line > 0 else None,
-                severity="warning" if item.get("severity") == "warning" else "error",
+                message=item["message"].strip(),
+                path=path if isinstance(path, str) and path else None,
+                line=line
+                if isinstance(line, int) and not isinstance(line, bool) and line > 0
+                else None,
+                severity=severity,
             )
         )
-    return str(data["verdict"]), str(data.get("summary") or ""), with_fingerprints(findings)
+    return str(data["verdict"]), summary, with_fingerprints(findings)
+
+
+ProviderFactory = Callable[[ResolvedAI, Mapping[str, str]], Provider]
+
+
+class _Providers:
+    """One adapter per resolved provider, built on first use and reused across actions."""
+
+    def __init__(self, env: Mapping[str, str], factory: ProviderFactory) -> None:
+        self.env = env
+        self.factory = factory
+        self.cache: dict[ResolvedAI, Provider | ProviderError] = {}
+
+    def get(self, ai: ResolvedAI) -> Provider:
+        if ai not in self.cache:
+            try:
+                self.cache[ai] = self.factory(ai, self.env)
+            except ProviderError as exc:
+                self.cache[ai] = exc
+        value = self.cache[ai]
+        if isinstance(value, ProviderError):
+            raise value
+        return value
+
+
+def describe(ai: ResolvedAI) -> str:
+    where = ai.base_url or "official endpoint"
+    return f"{ai.provider} · {ai.model} · {where}"
 
 
 def make_reviewer(
@@ -168,46 +241,35 @@ def make_reviewer(
     settings: AISettings,
     *,
     env: Mapping[str, str] | None = None,
-    provider_factory: Callable[[AISettings, Mapping[str, str]], Provider] = get_provider,
+    provider_factory: ProviderFactory = get_provider,
 ) -> Callable[[Action, RunContext], Result]:
-    environ = os.environ if env is None else env
-    cache: dict[str, Provider | ProviderError] = {}
-
-    def provider() -> Provider:
-        if "p" not in cache:
-            try:
-                cache["p"] = provider_factory(settings, environ)
-            except ProviderError as exc:
-                cache["p"] = exc
-        value = cache["p"]
-        if isinstance(value, ProviderError):
-            raise value
-        return value
+    adapters = _Providers(os.environ if env is None else env, provider_factory)
 
     def review(action: Action, ctx: RunContext) -> Result:
-        prompt, notes, _ = build_prompt(git, action, ctx, settings)
+        ai = resolve_ai(settings, action.ai, where=str(action.path))
+        prompt, notes, _ = build_prompt(git, action, ctx, ai)
         if not prompt:
             return Result(action, Status.SKIPPED, "no changes to review")
         try:
-            p = provider()
+            p = adapters.get(ai)
         except MissingCredentials:
             return Result(
                 action,
                 Status.SKIPPED,
-                f"AI key not configured (set the {settings.api_key_env} secret)",
+                f"AI key not configured (set the {ai.api_key_env} secret)",
             )
         except MissingDependency as exc:
             return Result(action, Status.SKIPPED, str(exc))
         except ProviderError as exc:
-            return Result(action, Status.ERROR, str(exc))
-        system, doc_notes = build_context(git.root, action, settings)
+            return Result(action, Status.ERROR, f"{exc} [{describe(ai)}]")
+        system, doc_notes = build_context(git.root, action, ai)
         try:
             response = p.review(
-                ReviewRequest(settings.model, system, prompt, SCHEMA, settings.max_output_tokens)
+                ReviewRequest(ai.model, system, prompt, SCHEMA, ai.max_output_tokens)
             )
             verdict, summary, findings = parse_answer(response.text, action)
         except ProviderError as exc:
-            return Result(action, Status.ERROR, str(exc))
+            return Result(action, Status.ERROR, f"{exc} [{describe(ai)}]")
         errors = [f for f in findings if f.severity == "error"]
         status = Status.FAILED if verdict == "fail" or errors else Status.PASSED
         extra = notes + doc_notes
@@ -218,3 +280,40 @@ def make_reviewer(
         return Result(action, status, text, findings=findings, new_findings=findings)
 
     return review
+
+
+PING_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {"ok": {"type": "boolean"}},
+    "required": ["ok"],
+    "additionalProperties": False,
+}
+
+
+def ping(
+    ai: ResolvedAI, env: Mapping[str, str], factory: ProviderFactory = get_provider
+) -> ReviewResponse:
+    """Send one tiny structured request (``keel ai test``). Raises ProviderError on failure."""
+    adapter = factory(ai, env)
+    response = adapter.review(
+        ReviewRequest(
+            ai.model,
+            'You check that an API connection works. Answer {"ok": true}.',
+            "Is this connection working?",
+            PING_SCHEMA,
+            200,
+        )
+    )
+    raw = response.text.strip()
+    fenced = _FENCE.match(raw)
+    try:
+        data = json.loads(
+            fenced.group(1) if fenced else raw[raw.find("{") : raw.rfind("}") + 1] or raw
+        )
+    except ValueError as exc:
+        raise ProviderError(
+            f"the model answered, but not with JSON: {_snippet(response.text)}"
+        ) from exc
+    if not isinstance(data, dict) or data.get("ok") is not True:
+        raise ProviderError(f"unexpected answer: {_snippet(response.text)}")
+    return response

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from keel import pins
 from keel.actions import Action, Stage
-from keel.config import Config
+from keel.config import Config, resolve_ai
 from keel.errors import KeelError
 
 WORKFLOW_PATH = Path(".github/workflows/keel.yml")
@@ -110,10 +110,11 @@ def render(actions: list[Action], config: Config) -> str:
             f"      - uses: {uses}",
         ]
         if action.run is None:
-            lines += [
-                "        env:",
-                f"          {config.ai.api_key_env}: ${{{{ secrets.{config.ai.api_key_env} }}}}",
-            ]
+            # Each AI job gets exactly the one secret its provider needs (none for keyless
+            # endpoints such as Ollama). base_url is not secret; keel reads it from the config.
+            key_env = resolve_ai(config.ai, action.ai, where=str(action.path)).api_key_env
+            if key_env:
+                lines += ["        env:", f"          {key_env}: ${{{{ secrets.{key_env} }}}}"]
         lines += ["        with:", f"          action: {_q(action.name)}", ""]
     needs = "[" + ", ".join(job_ids) + "]"
     lines += [
