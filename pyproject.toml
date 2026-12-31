@@ -70,7 +70,8 @@ src = ["src", "tests"]
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "B", "UP", "SIM", "RUF", "S", "PTH", "C4", "PL", "TID"]
 ignore = [
-  "PLR0911", "PLR0912", "PLR0913", "PLR0915", "PLR2004",  # complexity heuristics; reviewed by humans
+  "PLR0911", "PLR0917", "PLW1510", "PLR0912", "PLR0913", "PLR0915", "PLR2004",  # complexity heuristics; reviewed by humans
+  "E501",  # the formatter wraps code; long messages stay readable on one line
   "S603", "S607",  # keel runs user-declared commands and git by design
 ]
 
@@ -90,6 +91,7 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 addopts = "-ra --strict-markers"
 testpaths = ["tests"]
+pythonpath = ["."]
 markers = ["integration: runs real git commands in temporary fixture repositories"]
 
 [tool.coverage.run]

@@ -3,13 +3,72 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from collections.abc import Callable, Sequence
+from pathlib import Path
 
 from keel import __version__
+from keel.arch import check as arch_check
+from keel.arch import model as arch_model
+from keel.check import CheckOptions, print_results, run_check, update_baseline
 from keel.errors import KeelError
+from keel.findings import dump
+from keel.repo import Git
+from keel.runner import AIReviewer
 
 Handler = Callable[[argparse.Namespace], int]
+
+
+def _add_check(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    p = sub.add_parser(
+        "check",
+        help="run the actions for a stage (default: pr, or hotfix on a hotfix branch)",
+        description="Run the actions in .keel/actions/ whose `when` includes the stage.",
+    )
+    p.add_argument("--stage", choices=["push", "pr", "hotfix"], help="stage to check")
+    p.add_argument("--action", metavar="NAME", help="run only this action")
+    p.add_argument(
+        "--target", metavar="BRANCH", help="target branch (default: first of `branches`)"
+    )
+    p.add_argument("--base", metavar="REF", help="diff base (default: merge base with the target)")
+    p.add_argument(
+        "--label",
+        action="append",
+        default=[],
+        metavar="LABEL",
+        help="pretend the PR has this label",
+    )
+    p.add_argument("--json", action="store_true", help="print machine-readable results")
+    p.set_defaults(handler=_cmd_check)
+
+
+def _add_arch_check(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    p = sub.add_parser(
+        "arch-check",
+        help="check imports against the keel:modules block of docs/architecture.md",
+        description="Deterministic architecture check for Go, TypeScript/JavaScript and Python. "
+        "Use it from an action: `run: keel arch-check`.",
+    )
+    p.add_argument("--doc", default="docs/architecture.md", help="architecture document")
+    p.add_argument(
+        "--changed-only", action="store_true", help="report only files in KEEL_CHANGED_FILES"
+    )
+    p.add_argument("--json", action="store_true", help="print findings as JSON")
+    p.set_defaults(handler=_cmd_arch_check)
+
+
+def _add_baseline(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    p = sub.add_parser("baseline", help="record or prune accepted findings (.keel/baseline.json)")
+    bsub = p.add_subparsers(dest="baseline_command", metavar="<command>", required=True)
+    for name, text in (
+        ("update", "record the current findings of the actions as accepted debt"),
+        ("prune", "drop baseline entries whose findings are fixed"),
+    ):
+        b = bsub.add_parser(name, help=text)
+        b.add_argument("--action", metavar="NAME", help="only this action")
+        b.add_argument("--stage", choices=["push", "pr", "hotfix"], default="pr")
+        b.set_defaults(handler=_cmd_baseline)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -19,6 +78,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--version", action="version", version=f"keel {__version__}")
     sub = parser.add_subparsers(dest="command", metavar="<command>")
+    _add_check(sub)
+    _add_arch_check(sub)
+    _add_baseline(sub)
     version = sub.add_parser("version", help="print the keel version")
     version.set_defaults(handler=_cmd_version)
     return parser
@@ -26,6 +88,61 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _cmd_version(_: argparse.Namespace) -> int:
     print(f"keel {__version__}")
+    return 0
+
+
+def _cmd_check(args: argparse.Namespace) -> int:
+
+    git = Git.discover()
+    opts = CheckOptions(
+        stage=args.stage,
+        action=args.action,
+        target=args.target,
+        base=args.base,
+        labels=tuple(args.label),
+        json=args.json,
+    )
+    ctx, results = run_check(git, opts, ai_reviewer=_ai_reviewer(git), stream=not args.json)
+    return print_results(ctx, results, as_json=args.json)
+
+
+def _ai_reviewer(git: Git) -> AIReviewer | None:
+    return None
+
+
+def _cmd_arch_check(args: argparse.Namespace) -> int:
+
+    git = Git.discover()
+    arch = arch_model.load(git.root, Path(args.doc))
+    files = git.ls_files()
+    only: set[str] | None = None
+    if args.changed_only:
+        only = {f for f in os.environ.get("KEEL_CHANGED_FILES", "").splitlines() if f}
+    findings = arch_check.check(git.root, arch, files, only)
+    out_file = os.environ.get("KEEL_FINDINGS_FILE")
+    if out_file:
+        Path(out_file).write_text(dump(findings), encoding="utf-8")
+    if args.json:
+        sys.stdout.write(dump(findings))
+    else:
+        for f in findings:
+            print(f"{f.location()}  [{f.rule}] {f.message}")
+        mods = len(arch.modules)
+        print(
+            f"arch-check: {len(findings)} finding(s) · {mods} module(s) · {len(arch.forbid)} forbid rule(s)"
+        )
+    return 1 if findings else 0
+
+
+def _cmd_baseline(args: argparse.Namespace) -> int:
+
+    git = Git.discover()
+    _, results = run_check(git, CheckOptions(stage=args.stage, action=args.action), stream=False)
+    changed = update_baseline(git, results, prune_only=args.baseline_command == "prune")
+    if not changed:
+        print("baseline unchanged")
+    for line in changed:
+        print(f"  {line}")
     return 0
 
 
