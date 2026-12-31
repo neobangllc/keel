@@ -74,7 +74,8 @@ def test_action_lifecycle(repo: Repo, capsys: pytest.CaptureFixture[str], tmp_pa
     assert "block: true" in (repo.root / ".keel/actions/impl-review.md").read_text()
     with pytest.raises(KeelError, match="already exists"):
         manage.action_new(git, "unit-tests", run="x")
-    with pytest.raises(KeelError, match="case-insensitive"):
+    # On case-insensitive file systems (macOS) the file itself "already exists".
+    with pytest.raises(KeelError, match=r"case-insensitive|already exists"):
         manage.action_new(git, "Unit-Tests", run="x")
     rows = manage.action_list(git)
     assert rows[0].startswith("impl-review  pr") and "blocks  ai" in rows[0]
