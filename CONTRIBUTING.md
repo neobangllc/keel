@@ -1,75 +1,53 @@
 # Contributing to keel
 
-Thanks for helping! keel is small on purpose: a Copier template, a bash CLI and
-a handful of reusable GitHub workflows. Changes should keep it that way.
+Thanks for helping. keel is small on purpose: a typed Python package, a GitHub Action
+(`action.yml`) and documentation. Changes should keep it that way.
 
 ## Ground rules
 
-- **Generated output is public API.** Renaming a file, a job or an answer
-  breaks projects on `keel update`. Prefer additive changes; breaking ones need
-  a major version and a migration note.
-- **Deterministic.** No network calls or randomness while rendering; the same
-  answers must always produce the same files.
-- **Every component stays optional.** A file must render correctly whether or
-  not other components are enabled. Cross-references between components are
-  wrapped in `[% if 'x' in components %]`.
-- **Local hooks stay minimal.** Only checks that must run before code leaves
-  the machine (secrets) or are instant (formatters). Everything else belongs in CI.
-
-## Repository layout
-
-```text
-copier.yml               questions, components, template settings
-template/                files rendered into projects ([[ ]] / [% %] Jinja delimiters)
-template/.keel/bin/keel  the CLI (also what install.sh downloads)
-.github/workflows/       reusable workflows (pr-title, pr-contract, ci-guards, secrets,
-                         ratchets, architecture, go, node,
-                         python) + this repo's CI and release
-docs/                    user documentation
-tests/run.sh             self-test
-```
-
-Templates use `[[ … ]]` and `[% … %]` instead of Jinja's `{{ }}` / `{% %}` so
-GitHub Actions expressions (`${{ }}`) need no escaping. Files without the
-`.jinja` suffix are copied verbatim.
+- **Documents are the API.** The action format, `.keel/config.yml`, the findings protocol,
+  CLI options and the generated workflow are public; follow [versioning](docs/versioning.md)
+  and the deprecation policy. Breaking changes need a major version and a migration note.
+- **No built-in rules.** keel runs what the repository declares. Generic helpers
+  (`arch-check`, `scan`) are opt-in commands, never implicit checks.
+- **Never overwrite user files.** Writes go through `keel.fsplan.Plan` (skip existing,
+  marked blocks, all-or-nothing) unless keel owns the file.
+- **Few dependencies.** The core depends on PyYAML only; the Anthropic SDK is optional.
+- **Deterministic output.** Same inputs, same generated files.
 
 ## Development
 
-Requirements: `uv`, `git`, `python3`, [`actionlint`](https://github.com/rhysd/actionlint),
-[`shellcheck`](https://www.shellcheck.net/).
+Requirements: [uv](https://docs.astral.sh/uv/) and `git`.
 
 ```bash
-uv run --no-project --with pyyaml --with jsonschema -- bash tests/run.sh   # same command CI runs
+uv sync                          # creates .venv with dev dependencies
+uv run keel check                # keel checks itself: lint, types, tests, architecture, ...
+uv run pytest --cov              # tests with the 90% branch-coverage gate
+uv run ruff check && uv run ruff format --check
+uv run mypy                      # strict
+uv run actionlint                # workflows (also run on generated workflows in the tests)
 ```
 
-The self-test checks these requirements first and stops with a list of
-anything missing. It then snapshots your working tree into a throwaway Git
-repository, renders the template in several configurations, lints the output
-(YAML, actionlint, shellcheck, links, leftover template syntax), exercises
-the CLI (`init`, `sync`, `check`, `status`, `update`, and the
-compatibility commands) and verifies that `update` keeps local edits.
+Tests live in `tests/`: unit tests, plus integration tests (`@pytest.mark.integration`) that
+create throwaway Git repositories and run the real CLI. Add both for behaviour changes.
 
-Try the CLI against your working copy:
+Layout:
 
-```bash
-KEEL_SOURCE=/path/to/keel /path/to/keel/template/.keel/bin/keel init
+```text
+src/keel/            the package (layers in docs/architecture.md)
+src/keel/templates/  files keel writes (architecture.md, RFC template, ...)
+action.yml           the GitHub Action used by generated workflows
+.keel/               keel's own checks (dogfooding)
+docs/                user documentation, keel's architecture and RFCs
+tests/               unit and integration tests
 ```
-
-(Copier renders from Git, so commit your changes in the keel checkout first,
-or use `tests/run.sh`, which snapshots uncommitted changes.)
 
 ## Pull requests
 
-- Title in Conventional Commits form, e.g. `feat(cli): add keel remove`.
-- Add or update tests in `tests/run.sh` for behaviour changes.
-- Update `CHANGELOG.md` under *Unreleased* and the docs in `docs/`.
-- Keep the English and Chinese READMEs in sync for user-facing changes.
+- Title in Conventional Commits form (`feat(sync): support merge queues`); it is checked.
+- Update `CHANGELOG.md` under *Unreleased* (Keep a Changelog) and the docs for
+  user-facing changes; keep `README.md` and `README.zh-CN.md` in sync.
+- Larger design changes start with an RFC: `uv run keel rfc new '<title>'`.
+- CI must be green: `ci` (Linux and macOS, Python 3.11–3.14) and keel's `verify`.
 
-## Releasing (maintainers)
-
-1. Move *Unreleased* entries in `CHANGELOG.md` under a new version heading.
-2. Bump `KEEL_CLI_VERSION` in `template/.keel/bin/keel`.
-3. Commit, then tag and push: `git tag vX.Y.Z && git push origin main vX.Y.Z`.
-
-The release workflow runs the self-test, publishes a GitHub release with the
-changelog section, and fast-forwards the major branch (`v2`) to the new tag.
+Releasing is described in [docs/versioning.md](docs/versioning.md#release-process-maintainers).

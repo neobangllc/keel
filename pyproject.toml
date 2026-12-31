@@ -52,6 +52,7 @@ dev = [
   "types-PyYAML>=6.0",
   "anthropic>=2.25,<3",
   "actionlint-py>=1.7.12",
+  "shellcheck-py>=0.10",  # actionlint runs shellcheck on generated workflows in the tests
 ]
 
 [tool.hatch.version]

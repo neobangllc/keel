@@ -46,7 +46,8 @@ def ruleset(config: Config) -> dict[str, Any]:
             "parameters": {
                 "strict_required_status_checks_policy": False,
                 "required_status_checks": [
-                    {"context": VERIFY_JOB, "integration_id": GITHUB_ACTIONS_APP_ID}
+                    {"context": check, "integration_id": GITHUB_ACTIONS_APP_ID}
+                    for check in dict.fromkeys((VERIFY_JOB, *policy.required_checks))
                 ],
             },
         },

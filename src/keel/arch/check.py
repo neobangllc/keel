@@ -34,6 +34,25 @@ DEFAULT_EXCLUDES = (
 )
 
 
+# An import of `pkg/mod` may mean the file `pkg/mod.py`, `pkg/mod.ts`, `pkg/mod/index.ts`, ...
+_MODULE_SUFFIXES = (
+    ".py",
+    ".pyi",
+    "/__init__.py",
+    ".ts",
+    ".tsx",
+    ".mts",
+    ".cts",
+    ".js",
+    ".jsx",
+    ".mjs",
+    ".cjs",
+    "/index.ts",
+    "/index.tsx",
+    "/index.js",
+)
+
+
 @dataclass(frozen=True)
 class _Resolver:
     model: ArchModel
@@ -51,9 +70,10 @@ class _Resolver:
 
     def target_module(self, imp: Import) -> Module | None:
         for path in imp.paths:
-            m = self.module_of(path)
-            if m:
-                return m
+            for candidate in (path, *(path + suffix for suffix in _MODULE_SUFFIXES)):
+                m = self.module_of(candidate)
+                if m:
+                    return m
         for m in self.model.modules:
             for prefix in m.imports_as:
                 if any(n == prefix or n.startswith(prefix.rstrip("/") + "/") for n in imp.names):

@@ -78,7 +78,9 @@ def python_imports(rel: str, text: str, roots: tuple[str, ...]) -> list[Import]:
         if level == 0:
             if module is None:  # pragma: no cover - ast guarantees a module for level 0
                 continue
-            out.append(Import(lineno, module, (module,), tuple(_py_paths(module, roots))))
+            dotted_names = [module, *(f"{module}.{n}" for n in names)]
+            paths = [p for d in reversed(dotted_names) for p in _py_paths(d, roots)]
+            out.append(Import(lineno, module, tuple(dotted_names), tuple(dict.fromkeys(paths))))
             continue
         base = _py_package_dir(rel)
         for _ in range(level - 1):

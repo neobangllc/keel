@@ -147,7 +147,7 @@ def test_review_skips_and_errors(repo: Repo) -> None:
     review = make_reviewer(git, AISettings(), env={})
     result = review(action, ctx)
     assert result.status is Status.SKIPPED
-    assert result.summary == "skipped: AI key not configured (set the ANTHROPIC_API_KEY secret)"
+    assert result.summary == "AI key not configured (set the ANTHROPIC_API_KEY secret)"
     empty = RunContext(Stage.PR, "feat", "main", ctx.base_sha, (), ("other.txt",), ci=False)
     assert review(action, empty).summary == "no changes to review"
 

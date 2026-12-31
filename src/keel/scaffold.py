@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from keel import __version__, release
@@ -18,9 +19,18 @@ GUIDANCE_FILES = ("AGENTS.md", "CLAUDE.md")
 GUIDANCE_HEADER = {"AGENTS.md": "# Agent guide\n\n", "CLAUDE.md": "# Claude Code guide\n\n"}
 
 
+def tag_version(version: str) -> str:
+    """PEP 440 (``4.0.0rc1``) to the release tag form (``4.0.0-rc.1``)."""
+    m = re.fullmatch(r"(\d+\.\d+\.\d+)(a|b|rc)(\d+)", version)
+    if not m:
+        return version
+    label = {"a": "alpha", "b": "beta", "rc": "rc"}[m.group(2)]
+    return f"{m.group(1)}-{label}.{m.group(3)}"
+
+
 def release_version() -> str:
-    """The keel version a new repository pins: this release (or the last one for dev builds)."""
-    return __version__.split(".dev")[0]
+    """The keel release a new repository pins: this one (or the last one for dev builds)."""
+    return tag_version(__version__.split(".dev")[0])
 
 
 def detect_branch(git: Git) -> str:

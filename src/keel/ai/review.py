@@ -194,10 +194,10 @@ def make_reviewer(
             return Result(
                 action,
                 Status.SKIPPED,
-                f"skipped: AI key not configured (set the {settings.api_key_env} secret)",
+                f"AI key not configured (set the {settings.api_key_env} secret)",
             )
         except MissingDependency as exc:
-            return Result(action, Status.SKIPPED, f"skipped: {exc}")
+            return Result(action, Status.SKIPPED, str(exc))
         except ProviderError as exc:
             return Result(action, Status.ERROR, str(exc))
         system, doc_notes = build_context(git.root, action, settings)

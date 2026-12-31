@@ -2,16 +2,37 @@
 
 All notable changes to keel are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
-[Semantic Versioning](https://semver.org/): template output, CLI behaviour and
-reusable-workflow inputs are the public API.
+[Semantic Versioning](https://semver.org/); the public API and the deprecation policy are
+described in [docs/versioning.md](docs/versioning.md).
 
 ## [Unreleased]
 
+## [4.0.0-rc.1] — 2026-12-31
+
+keel 4 replaces `keel.yml`, presets and implicit rules with documents: `docs/architecture.md`,
+`docs/rfc/`, and one `.keel/actions/<name>.md` per check. It is a breaking release; run
+`keel migrate` ([guide](docs/migration.md)). The `v3` branch is unchanged and receives
+security fixes until 2027-06-30. Design: [RFC 0001](docs/rfc/0001-keel-v4.md).
+
 ### Changed (breaking)
 
-- keel 4 is a Python package (`src/keel`, typed, `uv tool install` / `pipx`) instead of a
-  bash script with embedded Python. The v3 Copier template, bash CLI and reusable
-  workflows are removed from `main`; the `v3` branch keeps them unchanged.
+- keel is a typed Python package (`keel-review`, command `keel`, Python 3.11+), installed
+  with `uv tool`, `pipx` or `install.sh`, instead of a bash script with embedded Python.
+- Configuration moved from `keel.yml` to `.keel/config.yml` (repository settings) and
+  `.keel/actions/*.md` (checks). There are no presets, no built-in actions and no implicit
+  rules.
+- Generated workflows pin the keel Action and every third-party action to a full commit
+  SHA instead of the moving `@v3` branch.
+- The formatting hook is opt-in (`format_hook`, default `off`).
+- `keel sync --github` no longer changes secret-scanning settings.
+
+### Removed
+
+- The Copier template, `.keel/bin/keel`, `.keel/answers.yml`, `.keel/schema.json`,
+  `.keel/required-checks.txt`, the reusable workflows (`pr-title`, `pr-contract`,
+  `ci-guards`, `secrets`, `ratchets`, `architecture`, `go`, `node`, `python`) and the
+  `components` mechanism. Generated files such as `CODEOWNERS`, `dependabot.yml` or
+  `docs/standards/` stay in your repository but are no longer managed.
 
 ### Added
 
@@ -64,6 +85,26 @@ reusable-workflow inputs are the public API.
   gate on Linux and macOS for Python 3.11–3.14, actionlint and zizmor, CodeQL, OpenSSF
   Scorecard, Dependabot for GitHub Actions and uv. Every third-party action is pinned to
   a full commit SHA.
+
+### Fixed (issues found in the keel 3.0 review)
+
+- Python relative imports no longer bypass architecture rules.
+- `Dockerfile.*` globs no longer treat `Dockerfile.dockerignore` as a Dockerfile (there is
+  no built-in Dockerfile rule; the hadolint example filters ignore files).
+- `keel init` never overwrites `AGENTS.md`, `.claude/settings.json` or other existing
+  files, and leaves nothing half-installed when it fails.
+- One target branch, squash-only and linear history are no longer hard-coded; missing
+  ruleset permissions produce instructions instead of a bare error.
+- Rules can span lines (`keel scan --multiline`), custom commands can feed the baseline
+  (findings protocol), and every action can be exempted by target branch or PR label.
+- All repository references point to `neobangllc/keel`.
+
+### Security
+
+- GitHub artifact attestations for every release artifact; `install.sh` verifies
+  SHA-256 and, with the GitHub CLI, the attestation.
+- Least-privilege workflow permissions, CodeQL, OpenSSF Scorecard, zizmor and actionlint in
+  CI, Dependabot for GitHub Actions and Python dependencies.
 
 ## [3.0.0] — 2026-12-24
 
@@ -296,12 +337,12 @@ Released as **dev-standards**.
 - Reusable workflows: `pr-title`, `secrets`, `go`, `node`, `python`.
 - `install.sh` one-command installer.
 
-[Unreleased]: https://github.com/brizenchi/keel/compare/v3.0.0...HEAD
-[3.0.0]: https://github.com/brizenchi/keel/compare/v2.3.0...v3.0.0
-[2.3.0]: https://github.com/brizenchi/keel/compare/v2.2.0...v2.3.0
-[2.2.0]: https://github.com/brizenchi/keel/compare/v2.1.2...v2.2.0
-[2.1.2]: https://github.com/brizenchi/keel/compare/v2.1.1...v2.1.2
-[2.1.1]: https://github.com/brizenchi/keel/compare/v2.1.0...v2.1.1
-[2.1.0]: https://github.com/brizenchi/keel/compare/v2.0.0...v2.1.0
-[2.0.0]: https://github.com/brizenchi/keel/compare/v1.0.0...v2.0.0
-[1.0.0]: https://github.com/brizenchi/keel/releases/tag/v1.0.0
+[Unreleased]: https://github.com/neobangllc/keel/compare/v3.0.0...HEAD
+[3.0.0]: https://github.com/neobangllc/keel/compare/v2.3.0...v3.0.0
+[2.3.0]: https://github.com/neobangllc/keel/compare/v2.2.0...v2.3.0
+[2.2.0]: https://github.com/neobangllc/keel/compare/v2.1.2...v2.2.0
+[2.1.2]: https://github.com/neobangllc/keel/compare/v2.1.1...v2.1.2
+[2.1.1]: https://github.com/neobangllc/keel/compare/v2.1.0...v2.1.1
+[2.1.0]: https://github.com/neobangllc/keel/compare/v2.0.0...v2.1.0
+[2.0.0]: https://github.com/neobangllc/keel/compare/v1.0.0...v2.0.0
+[1.0.0]: https://github.com/neobangllc/keel/releases/tag/v1.0.0
