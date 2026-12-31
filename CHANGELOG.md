@@ -7,12 +7,7 @@ described in [docs/versioning.md](docs/versioning.md).
 
 ## [Unreleased]
 
-### Fixed
-
-- `keel migrate` no longer reports the opt-in v3 `release` component as enabled when
-  `keel.yml` has no `components:` list.
-
-## [4.0.0-rc.1] — 2026-12-31
+## [4.0.0] — 2026-12-31
 
 keel 4 replaces `keel.yml`, presets and implicit rules with documents: `docs/architecture.md`,
 `docs/rfc/`, and one `.keel/actions/<name>.md` per check. It is a breaking release; run
@@ -104,12 +99,22 @@ security fixes until 2027-06-30. Design: [RFC 0001](docs/rfc/0001-keel-v4.md).
   (findings protocol), and every action can be exempted by target branch or PR label.
 - All repository references point to `neobangllc/keel`.
 
+### Fixed since 4.0.0-rc.1
+
+- `keel migrate` no longer reports the opt-in v3 `release` component as enabled when
+  `keel.yml` has no `components:` list.
+- The hotfix follow-up issue shows multi-line `run:` commands as one short line.
+
 ### Security
 
 - GitHub artifact attestations for every release artifact; `install.sh` verifies
   SHA-256 and, with the GitHub CLI, the attestation.
 - Least-privilege workflow permissions, CodeQL, OpenSSF Scorecard, zizmor and actionlint in
   CI, Dependabot for GitHub Actions and Python dependencies.
+
+## [4.0.0-rc.1] — 2026-12-31
+
+Release candidate for 4.0.0; its changes are listed under 4.0.0.
 
 ## [3.0.0] — 2026-12-24
 
@@ -342,7 +347,9 @@ Released as **dev-standards**.
 - Reusable workflows: `pr-title`, `secrets`, `go`, `node`, `python`.
 - `install.sh` one-command installer.
 
-[Unreleased]: https://github.com/neobangllc/keel/compare/v3.0.0...HEAD
+[Unreleased]: https://github.com/neobangllc/keel/compare/v4.0.0...HEAD
+[4.0.0]: https://github.com/neobangllc/keel/compare/v3.0.0...v4.0.0
+[4.0.0-rc.1]: https://github.com/neobangllc/keel/releases/tag/v4.0.0-rc.1
 [3.0.0]: https://github.com/neobangllc/keel/compare/v2.3.0...v3.0.0
 [2.3.0]: https://github.com/neobangllc/keel/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/neobangllc/keel/compare/v2.1.2...v2.2.0

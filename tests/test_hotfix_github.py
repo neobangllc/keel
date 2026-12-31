@@ -52,13 +52,17 @@ def test_skipped_and_body(tmp_path: Path) -> None:
         act("fast", "---\nwhen: [pr, hotfix]\nrun: make\n---\n"),
         act("push-only", "---\nwhen: [push]\nrun: x\n---\n"),
         act("review", "---\ntitle: Review\n---\nbody\n"),
+        act("multi", "---\nrun: |\n  echo one\n  echo two\n---\n"),
+        act("long", "---\nrun: " + "x" * 80 + "\n---\n"),
     ]
     skipped = hotfix.skipped_actions(acts)
-    assert [a.name for a in skipped] == ["tests", "review"]
+    assert [a.name for a in skipped] == ["tests", "review", "multi", "long"]
     pr = hotfix.pr_from_env(_event(tmp_path))
     text = hotfix.body(pr, skipped)
     assert "- [ ] **tests** — tests (`pytest`, blocking)" in text
     assert "- [ ] **review** — Review (AI review, non-blocking)" in text
+    assert "- [ ] **multi** — multi (`echo one …`, blocking)" in text
+    assert "(`" + "x" * 59 + "…`, blocking)" in text
     assert "keel check --stage pr --base abc123" in text
     assert "keel rfc new" in text
     assert "nothing was skipped" in hotfix.body(pr, [])
