@@ -1,0 +1,104 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "keel-review"
+dynamic = ["version"]
+description = "Code review gates for Git repositories: architecture and RFC docs, one Markdown file per check."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Brizen Chi" }]
+requires-python = ">=3.11"
+keywords = ["code-review", "ci", "github-actions", "architecture", "rfc", "pre-push"]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Operating System :: MacOS",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Software Development :: Quality Assurance",
+  "Typing :: Typed",
+]
+dependencies = ["pyyaml>=6.0"]
+
+[project.optional-dependencies]
+# AI review for actions without `run:`. Installed by the GitHub Action automatically.
+ai = ["anthropic>=2.25,<3"]
+
+[project.scripts]
+keel = "keel.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/neobangllc/keel"
+Documentation = "https://github.com/neobangllc/keel/tree/main/docs"
+Changelog = "https://github.com/neobangllc/keel/blob/main/CHANGELOG.md"
+Issues = "https://github.com/neobangllc/keel/issues"
+Source = "https://github.com/neobangllc/keel"
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3",
+  "pytest-cov>=6.0",
+  "ruff>=0.14",
+  "mypy>=1.18",
+  "types-PyYAML>=6.0",
+  "anthropic>=2.25,<3",
+]
+
+[tool.hatch.version]
+path = "src/keel/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/keel"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/keel", "tests", "README.md", "LICENSE", "CHANGELOG.md", "action.yml"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "RUF", "S", "PTH", "C4", "PL", "TID"]
+ignore = [
+  "PLR0911", "PLR0912", "PLR0913", "PLR0915", "PLR2004",  # complexity heuristics; reviewed by humans
+  "S603", "S607",  # keel runs user-declared commands and git by design
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S108", "PLC0415"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unreachable = true
+files = ["src", "tests"]
+
+[[tool.mypy.overrides]]
+module = ["anthropic", "anthropic.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+addopts = "-ra --strict-markers"
+testpaths = ["tests"]
+markers = ["integration: runs real git commands in temporary fixture repositories"]
+
+[tool.coverage.run]
+branch = true
+source = ["keel"]
+omit = ["*/keel/__main__.py"]
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
+skip_covered = true
+exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError", "if __name__ == .__main__.:"]
