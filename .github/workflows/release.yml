@@ -102,7 +102,11 @@ jobs:
             on { print }
           ' CHANGELOG.md > notes.md
           if [ ! -s notes.md ]; then echo "::error::CHANGELOG.md has no section for $VERSION"; exit 1; fi
-          printf '\n---\nVerify an artifact: `gh attestation verify <file> --repo %s`\n' "$GITHUB_REPOSITORY" >> notes.md
+          {
+            echo
+            echo "---"
+            echo "Verify an artifact: \`gh attestation verify <file> --repo ${GITHUB_REPOSITORY}\`"
+          } >> notes.md
       - name: Publish the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}

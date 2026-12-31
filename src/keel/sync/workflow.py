@@ -132,7 +132,7 @@ def render(actions: list[Action], config: Config) -> str:
         "          RESULTS: ${{ toJSON(needs) }}",
         "        run: |",
         '          echo "$RESULTS"',
-        '          if echo "$RESULTS" | grep -Eq \'"result": "(failure|cancelled)"\'; then',
+        '          if grep -Eq \'"result": "(failure|cancelled)"\' <<<"$RESULTS"; then',
         "            echo '::error::a blocking keel action failed or was cancelled'",
         "            exit 1",
         "          fi",
