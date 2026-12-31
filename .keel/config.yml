@@ -17,6 +17,8 @@ ai:
 # keel runs from this repository's own checkout (`uses: ./`), so every change is tested by
 # the code it changes. Other repositories pin a release by commit SHA.
 keel:
-  pin: local
+  version: 4.0.0-rc.1
+  sha: 45039d5c8e0fb330ea30ed9341063e13cb4423f5
+  pin: sha
 
 format_hook: off
