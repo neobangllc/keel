@@ -15,6 +15,19 @@ reusable-workflow inputs are the public API.
 
 ### Added
 
+- Actions as documents: one `.keel/actions/<name>.md` per check (frontmatter `title`,
+  `when: [push, pr, hotfix]`, `block`, `paths`, `branches`, `skip_labels`, `timeout`,
+  `run`, `dir`). No built-in actions, presets or implicit rules.
+- `keel check [--stage push|pr|hotfix] [--action NAME]` runs them locally or in CI and gives
+  commands `KEEL_STAGE`, `KEEL_BASE_REF`, `KEEL_TARGET_BRANCH`, `KEEL_CHANGED_FILES`,
+  `KEEL_CHANGED_FILES_PATH`, `KEEL_LABELS` and `KEEL_FINDINGS_FILE` for incremental checks;
+  GitHub annotations and a job summary in Actions; `--json` for machines.
+- Findings protocol (JSON) and `.keel/baseline.json`: accepted debt per action, recorded with
+  `keel baseline update`, shrunk with `keel baseline prune`; pull requests that add entries
+  for an existing action fail.
+- `keel arch-check`: module dependencies (`may_import`) and forbidden imports from the
+  `keel:modules` block of `docs/architecture.md`, for Go, TypeScript/JavaScript and Python.
+  Python relative imports (`from ..db import x`) are resolved, closing the v3 bypass.
 - Quality gates for keel itself: ruff, mypy (strict), pytest with a 90% branch-coverage
   gate on Linux and macOS for Python 3.11–3.14, actionlint and zizmor, CodeQL, OpenSSF
   Scorecard, Dependabot for GitHub Actions and uv. Every third-party action is pinned to
