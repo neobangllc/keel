@@ -8,8 +8,10 @@ import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from keel import __version__, hotfix
+from keel import __version__, hotfix, manage, migrate, scaffold
 from keel import config as config_mod
+from keel import scan as scan_mod
+from keel import update as update_mod
 from keel.ai.review import make_reviewer
 from keel.arch import check as arch_check
 from keel.arch import model as arch_model
@@ -93,6 +95,90 @@ def _add_sync(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     p.set_defaults(handler=_cmd_sync)
 
 
+def _add_init(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    p = sub.add_parser(
+        "init",
+        help="create docs/architecture.md, docs/rfc/, .keel/ and assistant guidance",
+        description="Never overwrites existing files: they are skipped, and AGENTS.md / CLAUDE.md only "
+        "get a marked keel block. Safe to run again.",
+    )
+    p.add_argument("--dry-run", action="store_true", help="show what would be created")
+    p.add_argument("--offline", action="store_true", help="do not look up the release commit SHA")
+    p.set_defaults(handler=_cmd_init)
+
+
+def _add_rfc(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    p = sub.add_parser("rfc", help="create and manage RFCs in docs/rfc/")
+    rsub = p.add_subparsers(dest="rfc_command", metavar="<command>", required=True)
+    new = rsub.add_parser("new", help="create docs/rfc/NNNN-<title>.md")
+    new.add_argument("title")
+    rsub.add_parser("list", help="list RFCs with their status")
+    show = rsub.add_parser("show", help="print an RFC")
+    show.add_argument("number", type=int)
+    status = rsub.add_parser("status", help="set an RFC's status")
+    status.add_argument("number", type=int)
+    status.add_argument("status", choices=["draft", "accepted", "superseded"])
+    status.add_argument("--by", type=int, metavar="N", help="the RFC that supersedes it")
+    p.set_defaults(handler=_cmd_rfc)
+
+
+def _add_action(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    p = sub.add_parser("action", help="create and manage actions in .keel/actions/")
+    asub = p.add_subparsers(dest="action_command", metavar="<command>", required=True)
+    asub.add_parser("list", help="list actions")
+    new = asub.add_parser("new", help="create .keel/actions/<name>.md")
+    new.add_argument("name")
+    new.add_argument("--run", metavar="CMD", help="command to run (omit for an AI review action)")
+    new.add_argument("--title")
+    new.add_argument("--when", action="append", choices=["push", "pr", "hotfix"], help="repeatable")
+    block = new.add_mutually_exclusive_group()
+    block.add_argument("--block", dest="block", action="store_true", default=None)
+    block.add_argument("--no-block", dest="block", action="store_false")
+    for name, text in (
+        ("show", "print an action"),
+        ("edit", "open an action in $EDITOR"),
+        ("rm", "delete an action"),
+    ):
+        a = asub.add_parser(name, help=text)
+        a.add_argument("name")
+    ren = asub.add_parser("rename", help="rename an action (and its baseline entries)")
+    ren.add_argument("name")
+    ren.add_argument("new_name")
+    p.set_defaults(handler=_cmd_action)
+
+
+def _add_update_migrate(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    up = sub.add_parser("update", help="pin a keel release (default: latest) and re-sync")
+    up.add_argument("version", nargs="?", help="e.g. 4.1.0 (default: latest release)")
+    up.set_defaults(handler=_cmd_update)
+    mig = sub.add_parser("migrate", help="convert a keel v3 keel.yml into v4 actions and docs")
+    mig.add_argument("--dry-run", action="store_true", help="show the plan and report only")
+    mig.add_argument(
+        "--prune", action="store_true", help="also delete keel v3 files (keel.yml, .keel/bin, ...)"
+    )
+    mig.set_defaults(handler=_cmd_migrate)
+
+
+def _add_scan(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    p = sub.add_parser(
+        "scan",
+        help="regex check that emits findings (use from an action: run: keel scan ...)",
+        description="Search tracked files for a regular expression and report each match as a finding. "
+        "Add `keel:allow <rule>` on a line to accept it.",
+    )
+    p.add_argument("--rule", required=True, help="rule id used in findings and keel:allow comments")
+    p.add_argument("--pattern", required=True, help="Python regular expression")
+    p.add_argument("--message", default="", help="what is wrong (default: the rule id)")
+    p.add_argument("--include", action="append", default=[], metavar="GLOB")
+    p.add_argument("--exclude", action="append", default=[], metavar="GLOB")
+    p.add_argument(
+        "--multiline", action="store_true", help="match across lines (re.MULTILINE | re.DOTALL)"
+    )
+    p.add_argument("--ignore-case", action="store_true")
+    p.add_argument("--changed-only", action="store_true", help="only files in KEEL_CHANGED_FILES")
+    p.set_defaults(handler=_cmd_scan)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="keel",
@@ -104,6 +190,11 @@ def build_parser() -> argparse.ArgumentParser:
     _add_arch_check(sub)
     _add_baseline(sub)
     _add_sync(sub)
+    _add_init(sub)
+    _add_rfc(sub)
+    _add_action(sub)
+    _add_update_migrate(sub)
+    _add_scan(sub)
     hot = sub.add_parser(
         "hotfix-report", help="(CI) open an issue listing checks a merged hotfix skipped"
     )
@@ -191,6 +282,109 @@ def _cmd_hotfix_report(_: argparse.Namespace) -> int:
         raise KeelError("GH_TOKEN is required to open the follow-up issue")
     print(hotfix.report(RestClient(token), git.root, pr))
     return 0
+
+
+def _cmd_init(args: argparse.Namespace) -> int:
+    git = Git.discover()
+    plan, notes = scaffold.plan_init(git, resolve_sha=not args.offline and not args.dry_run)
+    if not args.dry_run:
+        plan.apply()
+    print("keel init" + (" (dry run)" if args.dry_run else ""))
+    for line in plan.describe(dry_run=args.dry_run):
+        print(line)
+    for note in notes:
+        print(f"note: {note}")
+    if not args.dry_run:
+        print(
+            "\nNext: describe the design in docs/architecture.md, add checks with "
+            "`keel action new <name>`, then run `keel sync` and commit."
+        )
+    return 0
+
+
+def _cmd_rfc(args: argparse.Namespace) -> int:
+    git = Git.discover()
+    cmd = args.rfc_command
+    if cmd == "new":
+        print(f"created {manage.rfc_new(git, args.title)}")
+    elif cmd == "list":
+        print("\n".join(manage.rfc_list(git)))
+    elif cmd == "show":
+        r = manage.find_rfc(git, args.number)
+        sys.stdout.write((git.root / r.path).read_text(encoding="utf-8"))
+    else:
+        r = manage.rfc_status(git, args.number, args.status, superseded_by=args.by)
+        print(f"{r.path}: status {r.status}")
+    return 0
+
+
+def _cmd_action(args: argparse.Namespace) -> int:
+    git = Git.discover()
+    cmd = args.action_command
+    if cmd == "list":
+        print("\n".join(manage.action_list(git)))
+        return 0
+    if cmd == "new":
+        path = manage.action_new(
+            git, args.name, run=args.run, title=args.title, when=args.when, block=args.block
+        )
+        print(f"created {path}")
+    elif cmd == "show":
+        sys.stdout.write(manage.action_show(git, args.name))
+        return 0
+    elif cmd == "edit":
+        print(f"saved {manage.action_edit(git, args.name)}")
+    elif cmd == "rm":
+        print(f"removed {manage.action_rm(git, args.name)}")
+    else:
+        print(f"renamed to {manage.action_rename(git, args.name, args.new_name)}")
+    print("Run `keel sync` to update the workflow and hooks.")
+    return 0
+
+
+def _cmd_update(args: argparse.Namespace) -> int:
+    git = Git.discover()
+    old, new, sha = update_mod.update(git, args.version)
+    print(f"keel {old or '(unpinned)'} → {new} ({sha})")
+    report = sync_run.sync(git)
+    for line in report.lines:
+        print(line)
+    return 0
+
+
+def _cmd_migrate(args: argparse.Namespace) -> int:
+    git = Git.discover()
+    migration = migrate.plan_migration(git, prune=args.prune)
+    if not args.dry_run:
+        migration.plan.apply()
+    print("\n".join(migration.report(dry_run=args.dry_run)))
+    return 0
+
+
+def _cmd_scan(args: argparse.Namespace) -> int:
+    git = Git.discover()
+    files = git.ls_files()
+    if args.changed_only:
+        changed = {f for f in os.environ.get("KEEL_CHANGED_FILES", "").splitlines() if f}
+        files = [f for f in files if f in changed]
+    found = scan_mod.scan(
+        git.root,
+        files,
+        rule=args.rule,
+        pattern=args.pattern,
+        message=args.message or args.rule,
+        include=tuple(args.include),
+        exclude=tuple(args.exclude),
+        multiline=args.multiline,
+        ignore_case=args.ignore_case,
+    )
+    out_file = os.environ.get("KEEL_FINDINGS_FILE")
+    if out_file:
+        Path(out_file).write_text(dump(found), encoding="utf-8")
+    for f in found:
+        print(f"{f.location()}  [{f.rule}] {f.message}")
+    print(f"scan {args.rule}: {len(found)} match(es)")
+    return 1 if found else 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:

@@ -1,0 +1,29 @@
+# keel repository settings. The checks themselves are .keel/actions/*.md.
+# Reference: https://github.com/neobangllc/keel/blob/main/docs/configuration.md
+version: 4
+
+# Branches pull requests merge into (rulesets protect these; push events run `when: push`).
+branches: [{branch}]
+
+# Branches starting with this prefix are hotfixes: only actions with `when: hotfix` run.
+hotfix_prefix: hotfix/
+
+merge:
+  methods: [squash]        # any of: squash, merge, rebase
+  linear_history: false
+  required_approvals: 1
+
+# AI review for actions without `run:`; the key comes from this environment variable
+# (a GitHub Actions secret in CI). Without it, AI actions are skipped.
+ai:
+  provider: anthropic
+  model: claude-sonnet-5-5
+  api_key_env: ANTHROPIC_API_KEY
+
+# The keel release the generated workflow uses, pinned by commit SHA (`keel update` refreshes it).
+keel:
+  version: {version}
+{sha_line}  pin: sha
+
+# Claude Code formatting hook: off (default), changed-lines, or file.
+format_hook: off
