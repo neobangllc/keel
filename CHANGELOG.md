@@ -7,6 +7,8 @@ described in [docs/versioning.md](docs/versioning.md).
 
 ## [Unreleased]
 
+## [4.1.0] — 2026-12-31
+
 ### Added
 
 - AI actions can use other providers. `ai.provider` takes a preset — `anthropic` (default),
@@ -370,7 +372,8 @@ Released as **dev-standards**.
 - Reusable workflows: `pr-title`, `secrets`, `go`, `node`, `python`.
 - `install.sh` one-command installer.
 
-[Unreleased]: https://github.com/neobangllc/keel/compare/v4.0.0...HEAD
+[Unreleased]: https://github.com/neobangllc/keel/compare/v4.1.0...HEAD
+[4.1.0]: https://github.com/neobangllc/keel/compare/v4.0.0...v4.1.0
 [4.0.0]: https://github.com/neobangllc/keel/compare/v3.0.0...v4.0.0
 [4.0.0-rc.1]: https://github.com/neobangllc/keel/releases/tag/v4.0.0-rc.1
 [3.0.0]: https://github.com/neobangllc/keel/compare/v2.3.0...v3.0.0
