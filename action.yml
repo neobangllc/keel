@@ -1,0 +1,46 @@
+name: keel
+description: Run keel code review actions (.keel/actions/*.md) in GitHub Actions.
+author: neobangllc
+branding:
+  icon: anchor
+  color: blue
+
+inputs:
+  action:
+    description: Name of the action to run (empty runs every action for the detected stage).
+    required: false
+    default: ""
+  command:
+    description: "keel command: check (default) or hotfix-report."
+    required: false
+    default: check
+  python-version:
+    description: Python used to run keel.
+    required: false
+    default: "3.13"
+
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        python-version: ${{ inputs.python-version }}
+        enable-cache: false
+    - name: keel ${{ inputs.command }} ${{ inputs.action }}
+      shell: bash
+      env:
+        KEEL_INPUT_ACTION: ${{ inputs.action }}
+        KEEL_INPUT_COMMAND: ${{ inputs.command }}
+        KEEL_ACTION_PATH: ${{ github.action_path }}
+      run: |
+        # keel and its dependencies are installed from this action's own lockfile (uv.lock),
+        # so the versions are exactly the ones released with this commit.
+        keel() { uv run --project "$KEEL_ACTION_PATH" --frozen --no-dev --extra ai --quiet keel "$@"; }
+        case "$KEEL_INPUT_COMMAND" in
+          check)
+            if [ -n "$KEEL_INPUT_ACTION" ]; then keel check --action "$KEEL_INPUT_ACTION"; else keel check; fi ;;
+          hotfix-report)
+            keel hotfix-report ;;
+          *)
+            echo "::error::unknown command: $KEEL_INPUT_COMMAND (expected check or hotfix-report)"; exit 2 ;;
+        esac

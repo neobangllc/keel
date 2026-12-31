@@ -8,7 +8,7 @@ import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from keel import __version__
+from keel import __version__, hotfix
 from keel.arch import check as arch_check
 from keel.arch import model as arch_model
 from keel.check import CheckOptions, print_results, run_check, update_baseline
@@ -16,6 +16,8 @@ from keel.errors import KeelError
 from keel.findings import dump
 from keel.repo import Git
 from keel.runner import AIReviewer
+from keel.sync import run as sync_run
+from keel.sync.github import RestClient, resolve_token
 
 Handler = Callable[[argparse.Namespace], int]
 
@@ -71,6 +73,24 @@ def _add_baseline(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
         b.set_defaults(handler=_cmd_baseline)
 
 
+def _add_sync(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    p = sub.add_parser(
+        "sync",
+        help="generate the GitHub workflow, pre-push hook and ruleset from .keel/",
+        description="Write .github/workflows/keel.yml (one job per action, one `verify` gate), "
+        ".keel/ruleset.json and the pre-push hook. --github also applies the ruleset and merge settings.",
+    )
+    p.add_argument("--dry-run", action="store_true", help="show what would change")
+    p.add_argument(
+        "--github", action="store_true", help="apply the ruleset and merge settings on GitHub"
+    )
+    p.add_argument("--repo", metavar="OWNER/NAME", help="GitHub repository (default: from origin)")
+    p.add_argument(
+        "--strict", action="store_true", help="exit 1 when GitHub settings could not be applied"
+    )
+    p.set_defaults(handler=_cmd_sync)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="keel",
@@ -81,6 +101,11 @@ def build_parser() -> argparse.ArgumentParser:
     _add_check(sub)
     _add_arch_check(sub)
     _add_baseline(sub)
+    _add_sync(sub)
+    hot = sub.add_parser(
+        "hotfix-report", help="(CI) open an issue listing checks a merged hotfix skipped"
+    )
+    hot.set_defaults(handler=_cmd_hotfix_report)
     version = sub.add_parser("version", help="print the keel version")
     version.set_defaults(handler=_cmd_version)
     return parser
@@ -143,6 +168,26 @@ def _cmd_baseline(args: argparse.Namespace) -> int:
         print("baseline unchanged")
     for line in changed:
         print(f"  {line}")
+    return 0
+
+
+def _cmd_sync(args: argparse.Namespace) -> int:
+    git = Git.discover()
+    report = sync_run.sync(git, dry_run=args.dry_run, github=args.github, repo=args.repo)
+    for line in report.lines:
+        print(line)
+    if report.changed and not args.dry_run:
+        print("\nReview the changes with `git diff`, then commit them.")
+    return 1 if (report.degraded and args.strict) else 0
+
+
+def _cmd_hotfix_report(_: argparse.Namespace) -> int:
+    git = Git.discover()
+    pr = hotfix.pr_from_env()
+    token = resolve_token()
+    if not token:
+        raise KeelError("GH_TOKEN is required to open the follow-up issue")
+    print(hotfix.report(RestClient(token), git.root, pr))
     return 0
 
 

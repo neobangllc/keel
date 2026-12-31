@@ -35,7 +35,7 @@ jobs:
       - name: actionlint
         run: uvx --from actionlint-py==1.7.12.25 actionlint
       - name: zizmor (GitHub Actions security audit)
-        run: uvx zizmor==1.34.0 --offline .github/workflows
+        run: uvx zizmor==1.34.0 --offline .github/workflows action.yml
 
   test:
     name: test (${{ matrix.os }}, py${{ matrix.python }})

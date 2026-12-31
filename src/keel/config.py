@@ -62,6 +62,7 @@ class MergePolicy:
     required_approvals: int = 1
     dismiss_stale_reviews: bool = True
     require_code_owner_review: bool = False
+    admin_bypass: bool = True
 
 
 @dataclass(frozen=True)
@@ -159,6 +160,7 @@ def _parse_merge(value: Any, where: str) -> MergePolicy:
             "required_approvals",
             "dismiss_stale_reviews",
             "require_code_owner_review",
+            "admin_bypass",
         },
         where,
     )
@@ -177,7 +179,7 @@ def _parse_merge(value: Any, where: str) -> MergePolicy:
         kwargs["required_approvals"] = _int(
             data["required_approvals"], f"{where}.required_approvals", 0, 10
         )
-    for key in ("dismiss_stale_reviews", "require_code_owner_review"):
+    for key in ("dismiss_stale_reviews", "require_code_owner_review", "admin_bypass"):
         if key in data:
             kwargs[key] = _bool(data[key], f"{where}.{key}")
     policy = MergePolicy(**kwargs)
