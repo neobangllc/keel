@@ -2,163 +2,114 @@
 
 # keel
 
-**One `keel.yml` + built-in presets + 5 commands — the code review layer for any Git repository.**
+**Code review gates for Git repositories: an architecture document, RFCs, and one Markdown file per check.**
 
-[![CI](https://github.com/brizenchi/keel/actions/workflows/ci.yml/badge.svg)](https://github.com/brizenchi/keel/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/brizenchi/keel?sort=semver)](https://github.com/brizenchi/keel/releases)
+[![CI](https://github.com/neobangllc/keel/actions/workflows/ci.yml/badge.svg)](https://github.com/neobangllc/keel/actions/workflows/ci.yml)
+[![keel](https://github.com/neobangllc/keel/actions/workflows/keel.yml/badge.svg)](https://github.com/neobangllc/keel/actions/workflows/keel.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/neobangllc/keel/badge)](https://scorecard.dev/viewer/?uri=github.com/neobangllc/keel)
+[![Release](https://img.shields.io/github/v/release/neobangllc/keel?sort=semver&include_prereleases)](https://github.com/neobangllc/keel/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 English · [简体中文](README.zh-CN.md)
 
 </div>
 
-keel is the **code review layer**: it decides whether a pull request can be merged.
-It uses only the `keel` CLI, Git and native GitHub features (PRs, Actions, Rulesets,
-Releases) — CI gates, PR contract, architecture boundaries, constraint rules and
-debt baselines. Notifications and production checks are not keel's job; they
-belong to [keel-stack](#keel-vs-keel-stack).
+keel decides whether a change may merge, and nothing else (notifications and production
+checks belong to keel-stack). It works from documents in your repository:
 
-## One config (`keel.yml`)
+- **`docs/architecture.md`** — the technical design: layers, modules, dependency
+  direction, technology choices. People and AI assistants read it before writing code.
+- **`docs/rfc/`** — design decisions. Accepted RFCs are rules; drafts are proposals.
+- **`.keel/actions/<name>.md`** — one file per check. With `run:` it runs a command; without
+  it, an AI reviews the diff against the file's text, the architecture and accepted RFCs.
 
-```yaml
-# yaml-language-server: $schema=.keel/schema.json
-version: 1
-presets: [go-backend, strict-pr]
+There are no built-in checks, presets or hidden rules: the repository checks exactly what
+its action files say.
 
-github:
-  repo: acme/service
-  branch: main
-  require_issue: false
-  aggregate_gate: true
-  skip_draft: true
+```markdown
+---
+title: Unit tests
+when: [push, pr, hotfix]   # pre-push hook, pull requests, hotfix pull requests
+block: true
+paths: ["src/**"]
+run: uv run pytest -q
+---
 
-actions:
-  api-contract:
-    run: npm run test:contract
-    dir: web
-    paths: ["api/**", "web/**"]
-    timeout: 15
-
-architecture:
-  modules:
-    - path: internal/billing
-      owner: "@billing-team"
-      summary: "Invoices and ledger"
-  forbid:
-    - id: no-api-direct-db
-      from: "internal/api/**/*.go"
-      import: ["internal/db/**", "database/sql"]
-      reason: "API handlers must call domain services"
-
-rules:
-  api-client-sync:
-    type: co-change
-    when: ["api/openapi.yaml"]
-    require: ["web/src/api/**"]
-    reason: "Regenerate frontend client in the same PR"
+All tests pass. Failures block the pull request.
 ```
 
-`.keel/schema.json` provides instant editor autocompletion and red-squiggle
-validation in VS Code, Cursor, and JetBrains.
+## How it runs
 
-## 5 core commands
+| When | What runs |
+| --- | --- |
+| you write code | you and your AI assistant follow `docs/architecture.md` and accepted RFCs (`AGENTS.md` / `CLAUDE.md` say so) |
+| `git push` | actions with `when: push` — keep these fast (pre-push hook) |
+| pull request | actions with `when: pr` — all checks and tests; one required `verify` check |
+| hotfix pull request (`hotfix/…`) | only actions with `when: hotfix`; after merging, an issue lists the skipped checks |
+
+## Quick start
 
 ```bash
-# 1. Initialize with auto-detected languages or explicit presets
-keel init --preset go-backend,strict-pr
-
-# 2. Edit keel.yml, then sync workflows, module AGENTS.md & GitHub rulesets
-keel sync --github --dry-run      # drop --dry-run to apply ruleset
-
-# 3. Validate keel.yml + architecture boundaries + constraints (+ legacy baselines)
-keel check                        # --baseline to snapshot debt, --prune to tighten
-
-# 4. Inspect version, presets, baseline debt & unsynced keel.yml drift
-keel status
-
-# 5. Upgrade keel with three-way merge (preserves keel.yml & .keel/baselines.txt)
-keel update
+uv tool install keel-review                 # or pipx install keel-review, or install.sh (below)
+keel init                                   # architecture doc, RFC template, .keel/, AGENTS.md/CLAUDE.md block
+keel action new tests --run "uv run pytest -q" --when push --when pr
+keel action new layering --title "Data access goes through repositories"   # an AI review action
+keel check                                  # run the pr stage locally
+keel sync                                   # .github/workflows/keel.yml, .keel/ruleset.json, pre-push hook
+keel sync --github                          # apply branch rulesets (needs admin)
 ```
 
-## Built-in presets
+`keel init` never overwrites a file you have; it only adds a marked block to `AGENTS.md`
+and `CLAUDE.md`. See [Getting started](docs/getting-started.md).
 
-90% of repositories need zero custom rules — pick presets in `keel.yml` or `--preset`:
+## Highlights
 
-| Preset | What it enables |
-| --- | --- |
-| `go-backend` | Go checks, backend docs, SQL string-concat & immutable-migration checks, no `fmt.Print*`, no test `time.Sleep` |
-| `node-web` | Node/TS checks, no production `console.log`, no test `setTimeout` polling |
-| `python-service` | Python checks, backend docs, SQL safety & immutable migrations, no `print()`, no test `time.sleep` |
-| `docker-service` | Multi-stage Dockerfile checks: final stage requires `HEALTHCHECK` (not `NONE`) and non-root `USER` |
-| `observability` | Blocks high-cardinality IDs (`user_id`, `tenant_id`, `request_id`, `trace_id`, `session_id`, `email`, `raw_url`) in Metrics labels + enforces structured logging |
-| `strict-pr` | `issue-templates`, `pr-contract`, and `github.require_issue: true` |
-
-Override or disable any preset rule directly in `keel.yml`:
-`rules: { logging-contract-go: { enabled: false } }`.
-
-## Why keel
-
-- **GitHub-layer focus, zero SaaS.** Single `verify` aggregate gate (1 check in
-  GitHub ruleset), draft PR skipping, `ci-guards` timeout checks, PR contract &
-  issue forms, and GitHub ruleset sync.
-- **Extensible by editing YAML.** Add custom GitHub Actions under `actions:`,
-  static Go/TS/Python import prohibitions under `architecture.forbid:`, and
-  `pattern`, `path-immutable`, `co-change`, or `root-guard` rules under `rules:`,
-  then run `keel sync`.
-- **Single monotonic baseline.** `.keel/baselines.txt` holds grandfathered `arch|`
-  and `rule|` debt so legacy repositories adopt immediately (`keel check --baseline`)
-  and debt only goes down (`keel check --prune`).
-- **Plain releases.** The optional `release` component computes the next monotonic
-  semantic version, tags it and publishes a GitHub Release; deploy from the
-  published release however you like.
-- **Yours to edit, safe to upgrade.** `keel update` performs a Copier three-way
-  merge while leaving `keel.yml`, `.keel/baselines.txt`, `docs/ARCHITECTURE_MAP.md`,
-  `PROJECT.md`, `CODEOWNERS`, and `<dir>/AGENTS.md` untouched.
-
-## `keel` vs `keel-stack`
-
-- **keel** is the code review layer: whether a change may merge. It sends no
-  notifications and does not look at production.
-- **keel-stack** handles everything after merge: production health, alerts and
-  notifications. Main-branch CI failures and other GitHub events are delivered by
-  keel-stack, which receives GitHub webhooks (`workflow_run` events) and routes them by
-  severity. See [keel-stack](https://github.com/brizenchi/keel-stack) (a private
-  repository).
-
-Upgrading from keel 2.x: see the 3.0.0 migration notes in [CHANGELOG.md](CHANGELOG.md).
+- **Incremental checks**: commands get `KEEL_STAGE`, `KEEL_BASE_REF`, `KEEL_CHANGED_FILES`,
+  `KEEL_TARGET_BRANCH`, `KEEL_LABELS`, `KEEL_FINDINGS_FILE`.
+- **Exemptions**: `paths`, `branches` (target branches) and `skip_labels` on every action.
+- **AI review** (Anthropic by default, `claude-sonnet-5-5`, provider interface): warns by
+  default, `block: true` to gate, skipped when no key is configured. Only the diff and the
+  relevant documents are sent, within size budgets.
+- **Deterministic helpers** you opt into: `keel arch-check` (module dependencies for Go,
+  TS/JS and Python, relative imports resolved) and `keel scan` (single- or multi-line regex).
+- **Baseline that only shrinks**: commands may report findings (JSON); known debt is
+  recorded in `.keel/baseline.json`, new findings fail.
+- **Your branch model**: several protected branches (`[dev, main]`), any merge methods,
+  optional linear history; clear instructions when rulesets cannot be applied.
+- **Supply chain**: generated workflows pin keel and every action to a full commit SHA;
+  keel installs from its own lockfile; releases carry GitHub artifact attestations.
 
 ## Install
 
-keel needs `git` and [uv](https://docs.astral.sh/uv/) (or pipx).
-
 ```bash
-curl -fsSL https://raw.githubusercontent.com/brizenchi/keel/main/install.sh | sh
+uv tool install keel-review
+pipx install keel-review
+curl -fsSL https://raw.githubusercontent.com/neobangllc/keel/main/install.sh | sh                    # latest release
+curl -fsSL https://raw.githubusercontent.com/neobangllc/keel/main/install.sh | KEEL_VERSION=4.0.0 sh  # pinned
 ```
 
-This places a single script at `~/.local/bin/keel`. Every project also gets its
-own copy at `.keel/bin/keel`, so teammates can run it without a global install.
+`install.sh` downloads the wheel from the GitHub release, verifies its SHA-256 and, when the
+GitHub CLI is available, its attestation. Requires Python 3.11+ and `git`.
+Until the package is on PyPI, use `install.sh` or
+`uv tool install "keel-review[ai] @ https://github.com/neobangllc/keel/releases/download/v4.0.0/keel_review-4.0.0-py3-none-any.whl"`.
 
 ## Documentation
 
-- [CLI reference](docs/cli.md)
-- [Configuration (`keel.yml` & presets)](docs/configuration.md)
-- [Components](docs/components.md)
-- [Reusable workflows](docs/workflows.md)
-- [Migration guides (2.x → 3.x, dev-standards 1.x → 2.x)](docs/migration.md)
+[docs/](docs/README.md): [action format](docs/actions.md) ·
+[configuration](docs/configuration.md) · [CLI](docs/cli.md) ·
+[GitHub integration](docs/github.md) · [AI review](docs/ai-review.md) ·
+[architecture check](docs/architecture-check.md) · [findings and baseline](docs/findings.md) ·
+[examples](docs/examples/actions/) · [migrating from v3](docs/migration.md) ·
+[versioning](docs/versioning.md)
 
-## Versioning
+keel checks itself with keel: see [.keel/actions](.keel/actions/) and
+[docs/architecture.md](docs/architecture.md).
 
-Releases are tagged `vX.Y.Z` and follow [Semantic Versioning](https://semver.org/).
-Generated workflows reference `@v3`, a branch that tracks the latest 3.x
-release; projects record the exact installed tag in `.keel/answers.yml`. The `v2`
-branch stays at the last 2.x release for projects that have not upgraded.
-See [CHANGELOG.md](CHANGELOG.md).
+## Contributing and security
 
-## Contributing
-
-Issues and pull requests are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
-Please report security issues privately as described in [SECURITY.md](SECURITY.md).
+[CONTRIBUTING.md](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md) ·
+[Security policy](SECURITY.md) · [Changelog](CHANGELOG.md)
 
 ## License
 
-[MIT](LICENSE) © brizenchi
+[MIT](LICENSE)

@@ -202,3 +202,23 @@ def test_import_matches() -> None:
     assert check.import_matches("app/db/x", "app/db")
     assert not check.import_matches("app.dbx", "app.db")
     assert check.import_matches("sqlalchemy", "sql*")
+
+
+def test_file_modules_and_from_package_imports(repo: Repo) -> None:
+    repo.write(
+        "docs/architecture.md",
+        "<!-- keel:modules -->\n```yaml\npython_roots: [src]\nmodules:\n"
+        "  - {name: cli, paths: [src/pkg/cli.py]}\n"
+        "  - {name: core, paths: [src/pkg/core.py, src/pkg/util], may_import: []}\n"
+        "  - {name: web, paths: [web/src/app], may_import: []}\n"
+        "  - {name: lib, paths: [web/src/lib/format.ts]}\n"
+        "```\n<!-- /keel:modules -->\n",
+    )
+    repo.write("src/pkg/core.py", "from pkg import cli\n")
+    repo.write("src/pkg/util/x.py", "import pkg.cli\nfrom pkg.util import y\n")
+    repo.write("web/src/app/page.ts", "import { f } from '../lib/format'\n")
+    assert _findings(repo) == [
+        ("src/pkg/core.py:1", "core->cli"),
+        ("src/pkg/util/x.py:1", "core->cli"),
+        ("web/src/app/page.ts:1", "web->lib"),
+    ]

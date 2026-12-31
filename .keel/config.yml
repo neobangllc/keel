@@ -1,0 +1,22 @@
+# keel repository settings for keel itself. The checks are .keel/actions/*.md.
+version: 4
+branches: [main]
+hotfix_prefix: hotfix/
+
+merge:
+  methods: [squash, merge]
+  linear_history: false
+  required_approvals: 1
+  required_checks: [ci]      # the Linux/macOS × Python matrix in .github/workflows/ci.yml
+
+ai:
+  provider: anthropic
+  model: claude-sonnet-5-5
+  api_key_env: ANTHROPIC_API_KEY
+
+# keel runs from this repository's own checkout (`uses: ./`), so every change is tested by
+# the code it changes. Other repositories pin a release by commit SHA.
+keel:
+  pin: local
+
+format_hook: off

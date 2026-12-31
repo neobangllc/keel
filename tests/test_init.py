@@ -257,3 +257,10 @@ def test_format_hook_script_changed_lines(repo: Repo, tmp_path: Path) -> None:
         ["bash", str(script)], input=payload, text=True, cwd=repo.root, env=env, check=True
     )
     assert "--range 1:1-3:1" in log.read_text()
+
+
+def test_tag_version() -> None:
+    assert scaffold.tag_version("4.0.0rc1") == "4.0.0-rc.1"
+    assert scaffold.tag_version("4.1.0b2") == "4.1.0-beta.2"
+    assert scaffold.tag_version("4.1.0a1") == "4.1.0-alpha.1"
+    assert scaffold.tag_version("4.0.0") == "4.0.0"

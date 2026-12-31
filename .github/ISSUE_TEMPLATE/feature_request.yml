@@ -1,5 +1,5 @@
 name: Feature request
-description: Suggest a component, check, standard or CLI improvement
+description: Suggest a CLI, action format or integration improvement
 labels: [enhancement]
 body:
   - type: textarea
@@ -13,7 +13,7 @@ body:
     id: proposal
     attributes:
       label: Proposal
-      description: What should keel do? A new component, a new answer, or a different default?
+      description: What should keel do? A new command, option, frontmatter field or config key?
   - type: textarea
     id: alternatives
     attributes:

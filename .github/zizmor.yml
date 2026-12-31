@@ -1,0 +1,6 @@
+# zizmor configuration (https://docs.zizmor.sh/configuration/).
+rules:
+  # keel's own workflow runs the action from this checkout with `uses: ./` (keel.pin: local),
+  # which every GitHub-hosted runner and actionlint understand.
+  self-repository:
+    disable: true

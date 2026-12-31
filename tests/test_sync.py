@@ -145,6 +145,14 @@ def test_ruleset_and_settings() -> None:
     settings = rulesets.repo_settings(cfg)
     assert settings["allow_merge_commit"] and settings["allow_squash_merge"]
     assert not settings["allow_rebase_merge"]
+    cfg = parse({"merge": {"required_checks": ["ci", "verify"]}})
+    checks = next(
+        r for r in rulesets.ruleset(cfg)["rules"] if r["type"] == "required_status_checks"
+    )
+    assert [c["context"] for c in checks["parameters"]["required_status_checks"]] == [
+        "verify",
+        "ci",
+    ]
     linear = Config(merge=MergePolicy(methods=("rebase",), linear_history=True, admin_bypass=False))
     rs = rulesets.ruleset(linear)
     assert "required_linear_history" in [r["type"] for r in rs["rules"]]

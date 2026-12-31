@@ -1,14 +1,16 @@
-<!-- Title: Conventional Commits, e.g. feat(cli): add keel remove -->
+<!-- Title: Conventional Commits, e.g. feat(cli): add keel action rename -->
 
 ## What and why
 
+## Impact and risk
+
 ## How it was tested
 
-- [ ] `tests/run.sh` passes
-- [ ] New behaviour is covered in `tests/run.sh`
+- [ ] `uv run keel check` passes locally
+- [ ] Tests added or updated (unit and, for behaviour changes, integration)
 
 ## Checklist
 
-- [ ] Generated output stays backwards compatible (or this is marked breaking with a migration note)
+- [ ] Public API unchanged, or the change is marked breaking with a migration note
 - [ ] `CHANGELOG.md` updated under *Unreleased*
 - [ ] Docs (`docs/`, both READMEs) updated for user-facing changes

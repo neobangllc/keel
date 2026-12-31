@@ -63,6 +63,7 @@ class MergePolicy:
     dismiss_stale_reviews: bool = True
     require_code_owner_review: bool = False
     admin_bypass: bool = True
+    required_checks: tuple[str, ...] = ()  # extra status checks besides `verify`
 
 
 @dataclass(frozen=True)
@@ -161,6 +162,7 @@ def _parse_merge(value: Any, where: str) -> MergePolicy:
             "dismiss_stale_reviews",
             "require_code_owner_review",
             "admin_bypass",
+            "required_checks",
         },
         where,
     )
@@ -182,6 +184,10 @@ def _parse_merge(value: Any, where: str) -> MergePolicy:
     for key in ("dismiss_stale_reviews", "require_code_owner_review", "admin_bypass"):
         if key in data:
             kwargs[key] = _bool(data[key], f"{where}.{key}")
+    if "required_checks" in data:
+        kwargs["required_checks"] = tuple(
+            _str_list(data["required_checks"], f"{where}.required_checks")
+        )
     policy = MergePolicy(**kwargs)
     if policy.linear_history and "merge" in policy.methods:
         raise ConfigError(
