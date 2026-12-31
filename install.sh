@@ -75,8 +75,8 @@ if [ -z "$installer" ]; then
   else die "keel needs uv (https://docs.astral.sh/uv/) or pipx to install"; fi
 fi
 case "$installer" in
-  uv) uv tool install --force "keel-review[ai] @ file://$tmp/$wheel" ;;
-  pipx) pipx install --force "${tmp}/${wheel}[ai]" ;;
+  uv) uv tool install --force "keel-review[ai,openai] @ file://$tmp/$wheel" ;;
+  pipx) pipx install --force "${tmp}/${wheel}[ai,openai]" ;;
   *) die "KEEL_INSTALLER must be uv or pipx" ;;
 esac
 

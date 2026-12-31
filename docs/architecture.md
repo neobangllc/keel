@@ -11,7 +11,7 @@ own design; keel checks itself against it (see `.keel/actions/`).
 - keel only reviews code. It sends no notifications and watches no production systems
   (that is keel-stack's job).
 - Must run on Linux and macOS, Python 3.11+, with `git` as the only system dependency.
-  The core needs only PyYAML; the Anthropic SDK is an optional extra (`keel-review[ai]`).
+  The core needs only PyYAML; the Anthropic and OpenAI SDKs are optional extras (`keel-review[ai]`, `keel-review[openai]`).
 - Deterministic: the same files produce the same generated output; no network access
   except `keel sync --github`, `keel update`, the AI provider and release lookups.
 

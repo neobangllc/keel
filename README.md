@@ -107,7 +107,7 @@ curl -fsSL https://raw.githubusercontent.com/neobangllc/keel/main/install.sh | K
 `install.sh` downloads the wheel from the GitHub release, verifies its SHA-256 and, when the
 GitHub CLI is available, its attestation. Requires Python 3.11+ and `git`.
 Until the package is on PyPI, use `install.sh` or
-`uv tool install "keel-review[ai] @ https://github.com/neobangllc/keel/releases/download/v4.0.0/keel_review-4.0.0-py3-none-any.whl"`.
+`uv tool install "keel-review[ai,openai] @ https://github.com/neobangllc/keel/releases/download/v4.1.0/keel_review-4.1.0-py3-none-any.whl"`.
 
 ## Documentation
 

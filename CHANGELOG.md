@@ -7,6 +7,11 @@ described in [docs/versioning.md](docs/versioning.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- `install.sh` installs both AI SDKs (`keel-review[ai,openai]`), so OpenAI-format providers
+  work after installing with it.
+
 ## [4.1.0] — 2026-12-31
 
 ### Added
