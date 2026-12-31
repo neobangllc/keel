@@ -7,6 +7,11 @@ described in [docs/versioning.md](docs/versioning.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- `keel migrate` no longer reports the opt-in v3 `release` component as enabled when
+  `keel.yml` has no `components:` list.
+
 ## [4.0.0-rc.1] — 2026-12-31
 
 keel 4 replaces `keel.yml`, presets and implicit rules with documents: `docs/architecture.md`,

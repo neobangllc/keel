@@ -217,3 +217,11 @@ def test_update_command(
     )
     assert main(["update", "3.0.0"]) == 0
     assert update.is_v3(repo.root) is False
+
+
+def test_migrate_uses_v3_default_components(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
+    repo.write("keel.yml", "version: 1\npresets: [python-service]\n")
+    assert main(["migrate", "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "component release" not in out  # release was opt-in in v3
+    assert "component hooks" in out and "commit-lint → " in out
