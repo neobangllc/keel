@@ -47,6 +47,19 @@ reusable-workflow inputs are the public API.
   (`claude-sonnet-5-5`, configurable under `ai:`) via the official SDK, with prompt caching
   and server-side refusal fallbacks. Large diffs and documents are truncated
   (`ai.max_diff_chars`, `ai.max_doc_chars`) and the truncation is reported.
+- `keel init`: `.keel/config.yml`, `docs/architecture.md` (technical design template with a
+  machine-readable `keel:modules` block), `docs/rfc/0000-template.md`, `.keel/actions/` and a
+  marked keel block in `AGENTS.md` / `CLAUDE.md`. Existing files are never overwritten,
+  `--dry-run` previews, reruns change nothing, and a failure rolls back every file it wrote.
+- `keel rfc new|list|show|status`, `keel action list|new|show|edit|rm|rename`.
+- `keel update [VERSION]` pins a release (version and commit SHA) and re-syncs.
+- `keel migrate` converts a v3 `keel.yml`: preset and explicit rules (regex → `keel scan`,
+  path-immutable / co-change / root-guard → git scripts), custom `run` actions, language CI
+  jobs, architecture modules and forbid rules, the target branch, commit-lint and
+  pr-contract. Anything else is listed with what to do instead; `--prune` deletes v3 files.
+- `keel scan`: a regex check (single-line or `--multiline`) that emits findings.
+- Optional Claude Code formatting hook (`format_hook: off | changed-lines | file`, default
+  off); `changed-lines` formats only the lines changed against HEAD.
 - Quality gates for keel itself: ruff, mypy (strict), pytest with a 90% branch-coverage
   gate on Linux and macOS for Python 3.11–3.14, actionlint and zizmor, CodeQL, OpenSSF
   Scorecard, Dependabot for GitHub Actions and uv. Every third-party action is pinned to

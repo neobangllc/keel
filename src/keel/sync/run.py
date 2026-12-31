@@ -12,7 +12,7 @@ from keel import config as config_mod
 from keel.actions import Stage
 from keel.errors import KeelError
 from keel.repo import Git
-from keel.sync import hook, rulesets, workflow
+from keel.sync import format_hook, hook, rulesets, workflow
 from keel.sync.github import Client, RestClient, resolve_token
 
 
@@ -54,7 +54,6 @@ def sync(
     github: bool = False,
     repo: str | None = None,
     client_factory: Callable[[str], Client] = RestClient,
-    extra: Callable[[Git, SyncReport, bool], None] | None = None,
 ) -> SyncReport:
     cfg = config_mod.load(git.root)
     acts = actions_mod.load_all(git.root)
@@ -68,8 +67,7 @@ def sync(
     wants_hook = any(Stage.PUSH in a.when for a in acts)
     result = hook.sync_hook(git, wants_hook, dry_run=dry_run)
     report.lines.append(("(dry run) " if dry_run else "") + result.message)
-    if extra:
-        extra(git, report, dry_run)
+    report.lines.extend(format_hook.sync_format_hook(git.root, cfg, dry_run=dry_run))
     if not github:
         report.lines.append(
             "GitHub rulesets: not applied (run `keel sync --github` to apply .keel/ruleset.json)"
