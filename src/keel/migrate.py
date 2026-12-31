@@ -155,6 +155,28 @@ PRESET_RULES: dict[str, dict[str, dict[str, Any]]] = {
     "strict-pr": {},
 }
 LANGUAGE_PRESETS = {"go-backend", "node-web", "python-service"}
+# keel v3 enabled these components when keel.yml had no `components:` list.
+V3_DEFAULT_COMPONENTS = frozenset(
+    {
+        "docs",
+        "ci",
+        "commit-lint",
+        "pr-contract",
+        "secrets",
+        "ratchets",
+        "architecture",
+        "hooks",
+        "github",
+        "pr-template",
+        "issue-templates",
+        "codeowners",
+        "dependabot",
+        "security-policy",
+        "editorconfig",
+        "gitignore",
+        "ai",
+    }
+)
 
 
 @dataclass
@@ -360,7 +382,7 @@ def _unique(name: str, used: set[str]) -> str:
 
 def _convert_languages(cfg: dict[str, Any], m: Migration, used: set[str]) -> None:
     comps = cfg.get("components")
-    ci_on = comps is None or "ci" in comps
+    ci_on = "ci" in (comps if isinstance(comps, list) else V3_DEFAULT_COMPONENTS)
     langs = dict(cfg.get("languages") or {})
     presets = set(cfg.get("presets") or [])
     for lang, preset in (("go", "go-backend"), ("node", "node-web"), ("python", "python-service")):
@@ -536,10 +558,10 @@ def plan_migration(git: Git, *, prune: bool = False) -> Migration:
         f"github.branch → .keel/config.yml branches: [{branch}] (add more branches there)"
     )
     comps = cfg.get("components")
-    enabled = set(comps) if isinstance(comps, list) else None
+    enabled = set(comps) if isinstance(comps, list) else set(V3_DEFAULT_COMPONENTS)
 
     def on(component: str) -> bool:
-        return enabled is None or component in enabled
+        return component in enabled
 
     for rid, rule in _effective_rules(cfg, m).items():
         _convert_rule(rid, rule, m, used)
