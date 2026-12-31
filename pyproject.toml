@@ -51,6 +51,7 @@ dev = [
   "mypy>=1.18",
   "types-PyYAML>=6.0",
   "anthropic>=2.25,<3",
+  "actionlint-py>=1.7.12",
 ]
 
 [tool.hatch.version]

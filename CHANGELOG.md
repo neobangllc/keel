@@ -28,6 +28,17 @@ reusable-workflow inputs are the public API.
 - `keel arch-check`: module dependencies (`may_import`) and forbidden imports from the
   `keel:modules` block of `docs/architecture.md`, for Go, TypeScript/JavaScript and Python.
   Python relative imports (`from ..db import x`) are resolved, closing the v3 bypass.
+- `keel sync` writes `.github/workflows/keel.yml` (one job per action, one `verify` gate
+  for branch rulesets), `.keel/ruleset.json` and the local `pre-push` hook (only actions
+  with `when: push`). `keel sync --github` applies the ruleset and merge settings and, without
+  admin rights or on plans without rulesets, explains what is missing instead of failing.
+- `.keel/config.yml`: several target branches (`branches: [dev, main]`), merge methods
+  (`squash`, `merge`, `rebase`), optional linear history, approvals, hotfix branch prefix.
+- Hotfix flow: branches starting with `hotfix/` (configurable) run only actions with
+  `when: hotfix`; after such a pull request merges, a `hotfix-followup` job opens an issue
+  listing the checks that were skipped.
+- `action.yml`: the GitHub Action the generated workflow uses. It installs keel from its own
+  `uv.lock`. Generated workflows pin it by full commit SHA (`keel.pin: sha`, default) or tag.
 - Quality gates for keel itself: ruff, mypy (strict), pytest with a 90% branch-coverage
   gate on Linux and macOS for Python 3.11–3.14, actionlint and zizmor, CodeQL, OpenSSF
   Scorecard, Dependabot for GitHub Actions and uv. Every third-party action is pinned to
