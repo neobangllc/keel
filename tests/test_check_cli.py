@@ -46,7 +46,9 @@ def test_check_stages_and_blocking(repo: Repo, capfd: pytest.CaptureFixture[str]
     out = capfd.readouterr().out
     assert "✗ slow    failed: command exited with 1" in out
     assert "failed (non-blocking): command exited with 4" in out
-    assert "review  skipped: AI review is not available" in out
+    assert (
+        "review  skipped: skipped: AI key not configured (set the ANTHROPIC_API_KEY secret)" in out
+    )
     assert "1 blocking action(s) failed: slow" in out
 
     assert main(["check", "--action", "fix", "--stage", "hotfix"]) == 0
