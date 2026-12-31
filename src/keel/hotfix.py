@@ -54,6 +54,13 @@ def skipped_actions(all_actions: list[Action]) -> list[Action]:
     return [a for a in all_actions if Stage.PR in a.when and Stage.HOTFIX not in a.when]
 
 
+def _one_line(command: str, limit: int = 60) -> str:
+    lines = [line.strip() for line in command.strip().splitlines() if line.strip()]
+    first = lines[0] if lines else ""
+    short = first if len(first) <= limit else first[: limit - 1] + "…"
+    return short + (" …" if len(lines) > 1 and short == first else "")
+
+
 def body(pr: HotfixPR, skipped: list[Action]) -> str:
     lines = [
         f"Hotfix {pr.url or f'#{pr.number}'} (`{pr.branch}`) was merged with the hotfix checks only.",
@@ -62,7 +69,7 @@ def body(pr: HotfixPR, skipped: list[Action]) -> str:
     if skipped:
         lines += ["These checks run on normal pull requests but were skipped:", ""]
         for a in skipped:
-            kind = "AI review" if a.kind == "ai" else f"`{a.run}`"
+            kind = "AI review" if a.kind == "ai" else f"`{_one_line(a.run or '')}`"
             block = "blocking" if a.block else "non-blocking"
             lines.append(f"- [ ] **{a.name}** — {a.title} ({kind}, {block})")
         lines += [
