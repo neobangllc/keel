@@ -40,6 +40,7 @@ most 64 characters. Names are unique without regard to case (`Lint.md` and `lint
 | `timeout` | minutes, 1–360 | `10` | The command is stopped and the action errors after this long. |
 | `run` | string | none | Shell command (bash with `-eo pipefail`). Without it the action is an [AI review](ai-review.md). |
 | `dir` | relative path | repository root | Working directory for `run`. |
+| `ai` | mapping | `ai:` in `.keel/config.yml` | Only for actions without `run`: `provider`, `model`, `api_key_env`, `base_url` for this action ([providers](ai-review.md#providers)). |
 
 Unknown fields are errors (with a "did you mean" hint), so typos never silently disable a
 check.

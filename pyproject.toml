@@ -30,8 +30,9 @@ classifiers = [
 dependencies = ["pyyaml>=6.0"]
 
 [project.optional-dependencies]
-# AI review for actions without `run:`. Installed by the GitHub Action automatically.
-ai = ["anthropic>=2.25,<3"]
+# AI review for actions without `run:`. The GitHub Action installs both.
+ai = ["anthropic>=2.25,<3"]  # Anthropic Messages API (anthropic, anthropic-compatible)
+openai = ["openai>=2,<4"]  # OpenAI Chat Completions (openai, gemini, deepseek, qwen, ...)
 
 [project.scripts]
 keel = "keel.cli:main"
@@ -51,6 +52,7 @@ dev = [
   "mypy>=1.18",
   "types-PyYAML>=6.0",
   "anthropic>=2.25,<3",
+  "openai>=2,<4",
   "actionlint-py>=1.7.12",
   "shellcheck-py>=0.10",  # actionlint runs shellcheck on generated workflows in the tests
 ]
@@ -87,7 +89,7 @@ warn_unreachable = true
 files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["anthropic", "anthropic.*"]
+module = ["anthropic", "anthropic.*", "openai", "openai.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

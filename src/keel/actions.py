@@ -14,12 +14,23 @@ from pathlib import Path
 from typing import Any
 
 from keel import frontmatter
-from keel.config import check_keys
+from keel.config import AI_FIELDS, AIOverride, check_keys, parse_ai_fields
 from keel.errors import ConfigError
 
 ACTIONS_DIR = Path(".keel/actions")
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,63}$")
-FIELDS = {"title", "when", "block", "paths", "branches", "skip_labels", "timeout", "run", "dir"}
+FIELDS = {
+    "title",
+    "when",
+    "block",
+    "paths",
+    "branches",
+    "skip_labels",
+    "timeout",
+    "run",
+    "dir",
+    "ai",
+}
 DEFAULT_TIMEOUT = 10
 
 
@@ -43,6 +54,7 @@ class Action:
     dir: str | None
     body: str
     path: Path
+    ai: AIOverride | None = None
 
     @property
     def kind(self) -> str:
@@ -112,6 +124,20 @@ def parse(name: str, text: str, path: Path) -> Action:
     if run is None and workdir is not None:
         raise ConfigError(f"{where}: 'dir' only applies to actions with 'run'")
 
+    ai_override: AIOverride | None = None
+    if "ai" in data:
+        if run is not None:
+            raise ConfigError(
+                f"{where}: 'ai' only applies to actions without 'run' (AI review actions)"
+            )
+        raw_ai = data["ai"]
+        if not isinstance(raw_ai, dict) or not raw_ai:
+            raise ConfigError(
+                f"{where}: 'ai' must be a mapping of provider, model, api_key_env, base_url"
+            )
+        check_keys(raw_ai, AI_FIELDS, f"{where}: ai")
+        ai_override = AIOverride(**parse_ai_fields(raw_ai, f"{where}: ai"))
+
     if run is None and not body.strip():
         raise ConfigError(
             f"{where}: an action without 'run' is reviewed by AI against its body; write the rule in the body"
@@ -130,6 +156,7 @@ def parse(name: str, text: str, path: Path) -> Action:
         dir=workdir.strip() if workdir else None,
         body=body,
         path=path,
+        ai=ai_override,
     )
 
 

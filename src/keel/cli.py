@@ -8,14 +8,18 @@ import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from keel import __version__, hotfix, manage, migrate, scaffold
+from keel import __version__, hotfix, manage, migrate, providers, scaffold
+from keel import actions as actions_mod
 from keel import config as config_mod
 from keel import scan as scan_mod
 from keel import update as update_mod
+from keel.ai import review as ai_review
+from keel.ai.provider import MissingCredentials, ProviderError
 from keel.ai.review import make_reviewer
 from keel.arch import check as arch_check
 from keel.arch import model as arch_model
 from keel.check import CheckOptions, print_results, run_check, update_baseline
+from keel.config import resolve_ai
 from keel.errors import KeelError
 from keel.findings import dump
 from keel.repo import Git
@@ -179,6 +183,19 @@ def _add_scan(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     p.set_defaults(handler=_cmd_scan)
 
 
+def _add_ai(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    p = sub.add_parser("ai", help="check the AI provider configuration")
+    asub = p.add_subparsers(dest="ai_command", metavar="<command>", required=True)
+    test = asub.add_parser(
+        "test",
+        help="send one tiny request to check the key, endpoint and model",
+        description="Uses the provider, model, key variable and base_url from .keel/config.yml "
+        "(or from an action's `ai:` with --action) and reports whether a request works and its token use.",
+    )
+    test.add_argument("--action", metavar="NAME", help="use this AI action's provider settings")
+    p.set_defaults(handler=_cmd_ai)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="keel",
@@ -190,6 +207,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_arch_check(sub)
     _add_baseline(sub)
     _add_sync(sub)
+    _add_ai(sub)
     _add_init(sub)
     _add_rfc(sub)
     _add_action(sub)
@@ -272,6 +290,51 @@ def _cmd_sync(args: argparse.Namespace) -> int:
     if report.changed and not args.dry_run:
         print("\nReview the changes with `git diff`, then commit them.")
     return 1 if (report.degraded and args.strict) else 0
+
+
+def _env_present(name: str) -> bool:
+    return bool(os.environ.get(name, "").strip())
+
+
+def _cmd_ai(args: argparse.Namespace) -> int:
+    git = Git.discover()
+    cfg = config_mod.load(git.root)
+    override = None
+    where = "ai (.keel/config.yml)"
+    if args.action:
+        action = actions_mod.load_one(git.root, args.action)
+        if action.run is not None:
+            raise KeelError(
+                f"action {action.name!r} runs a command; only AI actions (no `run:`) use a provider"
+            )
+        override, where = action.ai, str(action.path)
+    ai = resolve_ai(cfg.ai, override, where=where)
+    print(
+        f"provider:  {ai.provider} ({'Anthropic Messages' if ai.api == providers.ANTHROPIC else 'OpenAI Chat Completions'} API)"
+    )
+    print(f"endpoint:  {ai.base_url or 'official endpoint'}")
+    print(f"model:     {ai.model}")
+    name = ai.variable_name
+    if name:
+        state = "set" if _env_present(name) else "NOT SET"
+        print(f"key:       {name} ({state})")
+    else:
+        print("key:       none (api_key_env is empty)")
+    try:
+        response = ai_review.ping(ai, os.environ)
+    except MissingCredentials:
+        print(
+            f"\nfailed: {name} is not set; export it (locally) or add it as a GitHub Actions secret"
+        )
+        return 1
+    except ProviderError as exc:
+        print(f"\nfailed: {exc}")
+        return 1
+    tokens = f"{response.input_tokens} input + {response.output_tokens} output tokens"
+    if response.cached_tokens:
+        tokens += f" ({response.cached_tokens} cached)"
+    print(f"\nok: {response.model} answered ({tokens})")
+    return 0
 
 
 def _cmd_hotfix_report(_: argparse.Namespace) -> int:

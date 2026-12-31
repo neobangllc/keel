@@ -7,6 +7,29 @@ described in [docs/versioning.md](docs/versioning.md).
 
 ## [Unreleased]
 
+### Added
+
+- AI actions can use other providers. `ai.provider` takes a preset — `anthropic` (default),
+  `openai`, `gemini`, `deepseek`, `qwen`, `kimi`, `zhipu`, `openrouter`, `ollama` — or
+  `openai-compatible` / `anthropic-compatible` with your own endpoint. Presets fill in the
+  API format, endpoint and key variable from each provider's documentation; every
+  provider except `anthropic` needs `ai.model`.
+- `ai.base_url` for other regions, gateways and self-hosted servers; `ai.api_key_env: ''`
+  for endpoints without a key (Ollama).
+- An AI action can override `provider`, `model`, `api_key_env` and `base_url` with `ai:` in
+  its frontmatter (for example a cheap model for one rule, a strong one for another).
+- `keel sync` gives each AI job exactly the secret its provider needs.
+- OpenAI Chat Completions adapter (official `openai` SDK, extra `keel-review[openai]`): it
+  asks for `json_schema` output, falls back to `json_object` and plain text when the endpoint
+  rejects it, and validates the answer.
+- `keel ai test [--action NAME]` sends one tiny request to check the key, endpoint and model.
+
+### Changed
+
+- AI answers are validated strictly: malformed findings make the action error instead of
+  being dropped silently.
+- Prompt caching and server-side fallbacks are sent only to the official Anthropic endpoint.
+
 ## [4.0.0] — 2026-12-31
 
 keel 4 replaces `keel.yml`, presets and implicit rules with documents: `docs/architecture.md`,

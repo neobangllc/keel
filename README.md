@@ -67,9 +67,11 @@ and `CLAUDE.md`. See [Getting started](docs/getting-started.md).
 - **Incremental checks**: commands get `KEEL_STAGE`, `KEEL_BASE_REF`, `KEEL_CHANGED_FILES`,
   `KEEL_TARGET_BRANCH`, `KEEL_LABELS`, `KEEL_FINDINGS_FILE`.
 - **Exemptions**: `paths`, `branches` (target branches) and `skip_labels` on every action.
-- **AI review** (Anthropic by default, `claude-sonnet-5-5`, provider interface): warns by
-  default, `block: true` to gate, skipped when no key is configured. Only the diff and the
-  relevant documents are sent, within size budgets.
+- **AI review with your choice of model**: Anthropic by default (`claude-sonnet-5-5`), or
+  OpenAI, Gemini, DeepSeek, Qwen, Kimi, GLM, OpenRouter, a local Ollama, or any
+  OpenAI/Anthropic-compatible endpoint — globally or per action. Warns by default,
+  `block: true` to gate, skipped when no key is configured; `keel ai test` checks the setup.
+  Only the diff and the relevant documents are sent, within size budgets.
 - **Deterministic helpers** you opt into: `keel arch-check` (module dependencies for Go,
   TS/JS and Python, relative imports resolved) and `keel scan` (single- or multi-line regex).
 - **Baseline that only shrinks**: commands may report findings (JSON); known debt is
@@ -78,6 +80,20 @@ and `CLAUDE.md`. See [Getting started](docs/getting-started.md).
   optional linear history; clear instructions when rulesets cannot be applied.
 - **Supply chain**: generated workflows pin keel and every action to a full commit SHA;
   keel installs from its own lockfile; releases carry GitHub artifact attestations.
+
+## AI providers
+
+```yaml
+# .keel/config.yml
+ai:
+  provider: deepseek        # anthropic (default) · openai · gemini · deepseek · qwen · kimi · zhipu
+  model: deepseek-chat      # · openrouter · ollama · openai-compatible · anthropic-compatible
+```
+
+Add the key as a GitHub secret named like the provider's variable (`DEEPSEEK_API_KEY`),
+run `keel sync`, and check with `keel ai test`. An action can pick its own model with `ai:`
+in its frontmatter. Endpoints, key variables and examples (DeepSeek, local Ollama, one
+action on another model): [AI review → Providers](docs/ai-review.md#providers).
 
 ## Install
 

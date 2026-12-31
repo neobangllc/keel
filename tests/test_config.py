@@ -15,7 +15,9 @@ def test_defaults_when_missing(tmp_path: Path) -> None:
     assert cfg.default_branch == "main"
     assert cfg.merge.methods == ("squash",)
     assert cfg.merge.linear_history is False
-    assert cfg.ai.model == "claude-sonnet-5-5"
+    assert cfg.ai.model is None
+    assert config.resolve_ai(cfg.ai).model == "claude-sonnet-5-5"
+    assert config.resolve_ai(cfg.ai).api_key_env == "ANTHROPIC_API_KEY"
     assert cfg.format_hook == "off"
 
 
@@ -72,6 +74,10 @@ def test_format_hook_false_means_off() -> None:
         ({"merge": {"linear_history": "yes"}}, "true or false"),
         ({"merge": []}, "must be a mapping"),
         ({"ai": {"model": ""}}, "non-empty string"),
+        ({"ai": {"provider": "deepsek"}}, "did you mean 'deepseek'"),
+        ({"ai": {"modle": "x"}}, "did you mean 'model'"),
+        ({"ai": {"api_key_env": "has space"}}, "environment variable name"),
+        ({"ai": {"base_url": "ftp://x"}}, "http"),
         ({"ai": {"max_diff_chars": 10}}, "between"),
         ({"ai": {"max_doc_chars": 10}}, "between"),
         ({"ai": {"max_output_tokens": True}}, "between"),

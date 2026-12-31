@@ -35,7 +35,7 @@ runs:
       run: |
         # keel and its dependencies are installed from this action's own lockfile (uv.lock),
         # so the versions are exactly the ones released with this commit.
-        keel() { uv run --project "$KEEL_ACTION_PATH" --frozen --no-dev --extra ai --quiet keel "$@"; }
+        keel() { uv run --project "$KEEL_ACTION_PATH" --frozen --no-dev --extra ai --extra openai --quiet keel "$@"; }
         case "$KEEL_INPUT_COMMAND" in
           check)
             if [ -n "$KEEL_INPUT_ACTION" ]; then keel check --action "$KEEL_INPUT_ACTION"; else keel check; fi ;;

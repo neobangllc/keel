@@ -15,6 +15,9 @@ merge:
 
 # AI review for actions without `run:`; the key comes from this environment variable
 # (a GitHub Actions secret in CI). Without it, AI actions are skipped.
+# Providers: anthropic, openai, gemini, deepseek, qwen, kimi, zhipu, openrouter, ollama,
+# openai-compatible, anthropic-compatible (every provider except anthropic needs `model`).
+# Check the setup with `keel ai test`.
 ai:
   provider: anthropic
   model: claude-sonnet-5-5
