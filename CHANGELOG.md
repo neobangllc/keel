@@ -39,6 +39,14 @@ reusable-workflow inputs are the public API.
   listing the checks that were skipped.
 - `action.yml`: the GitHub Action the generated workflow uses. It installs keel from its own
   `uv.lock`. Generated workflows pin it by full commit SHA (`keel.pin: sha`, default) or tag.
+- AI review for actions without `run:`: the model reads the action document,
+  `docs/architecture.md` and accepted RFCs and reviews only the diff (restricted to the
+  action's `paths`), answering with structured JSON (verdict, findings with file and line).
+  AI actions only warn unless `block: true`. Without the API key secret they report
+  "skipped" instead of failing. Providers sit behind an interface; the default is Anthropic
+  (`claude-sonnet-5-5`, configurable under `ai:`) via the official SDK, with prompt caching
+  and server-side refusal fallbacks. Large diffs and documents are truncated
+  (`ai.max_diff_chars`, `ai.max_doc_chars`) and the truncation is reported.
 - Quality gates for keel itself: ruff, mypy (strict), pytest with a 90% branch-coverage
   gate on Linux and macOS for Python 3.11–3.14, actionlint and zizmor, CodeQL, OpenSSF
   Scorecard, Dependabot for GitHub Actions and uv. Every third-party action is pinned to

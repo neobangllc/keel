@@ -9,6 +9,8 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from keel import __version__, hotfix
+from keel import config as config_mod
+from keel.ai.review import make_reviewer
 from keel.arch import check as arch_check
 from keel.arch import model as arch_model
 from keel.check import CheckOptions, print_results, run_check, update_baseline
@@ -131,8 +133,8 @@ def _cmd_check(args: argparse.Namespace) -> int:
     return print_results(ctx, results, as_json=args.json)
 
 
-def _ai_reviewer(git: Git) -> AIReviewer | None:
-    return None
+def _ai_reviewer(git: Git) -> AIReviewer:
+    return make_reviewer(git, config_mod.load(git.root).ai)
 
 
 def _cmd_arch_check(args: argparse.Namespace) -> int:
