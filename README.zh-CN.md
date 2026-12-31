@@ -147,7 +147,7 @@ curl -fsSL https://raw.githubusercontent.com/neobangllc/keel/main/install.sh | K
 
 `install.sh` 从 GitHub Release 下载 wheel，校验 SHA-256，装了 GitHub CLI 时还会校验来源证明（attestation）。需要 Python 3.11+ 和 `git`。
 包发布到 PyPI 之前，请用 `install.sh`，或
-`uv tool install "keel-review[ai] @ https://github.com/neobangllc/keel/releases/download/v4.0.0/keel_review-4.0.0-py3-none-any.whl"`。
+`uv tool install "keel-review[ai,openai] @ https://github.com/neobangllc/keel/releases/download/v4.1.0/keel_review-4.1.0-py3-none-any.whl"`。
 
 ## 文档
 
