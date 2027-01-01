@@ -66,6 +66,7 @@ def to_json(results: list[Result], ctx: RunContext) -> str:
                 "duration_seconds": round(r.duration, 2),
                 "findings": [f.to_dict() for f in r.findings],
                 "new_findings": [f.fingerprint for f in r.new_findings],
+                "output": r.output[-20_000:],
             }
             for r in results
         ],

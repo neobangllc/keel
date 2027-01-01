@@ -19,11 +19,16 @@ Every command below accepts `--json` for machine-readable output.
 - Do not fix existing code while setting up unless the user asks; record existing problems
   in the baseline instead.
 - Do not hand-edit `.keel/baseline.json` or the generated `.github/workflows/keel.yml`.
+  Action files (`.keel/actions/*.md`) and `docs/architecture.md` are yours to edit; validate
+  with `keel action list` / `keel check --action <name>` / `keel arch-check`.
+- Do not install the pre-push hook into a shared hooks directory without asking: in a linked
+  `git worktree`, `keel sync` skips the hook by default; `keel sync --hook` installs it for
+  every worktree of the repository.
 
 ## Part 1 — Set up once
 
 Start here, and run it again after every step. It prints a checklist and exactly one
-next step:
+next step. Its exit code is 1 while steps remain; that is not an error.
 
 ```bash
 keel setup status
@@ -60,10 +65,24 @@ keel arch modules --draft # candidate modules, today's imports between them, a d
 Fill in `docs/architecture.md`: context, layers, modules, dependency rules, technology
 choices, cross-cutting concerns. Describe the system as it is and as the team intends it.
 
-For the `keel:modules` block, replace the template's block (from `<!-- keel:modules -->` to
-`<!-- /keel:modules -->`) with the draft; it allows exactly today's imports
-(`keel arch modules --draft --json` gives it as `draft_block`). **Ask the user** which
-dependency directions should be rules before tightening `may_import`. Then validate:
+The draft has one module per directory and allows exactly today's **production** imports;
+test files are excluded (`exclude:`) because tests may import anything (fixtures, test
+databases). Test-only dependencies are listed separately.
+
+With many modules, group them into layers instead. Propose the layers, **ask the user**,
+then let keel compute the imports between layers and the violations:
+
+```bash
+keel arch modules --group web=internal/http,cmd --group service=internal/service,internal/orders \
+                  --group store=internal/repository --group core=internal/model
+```
+
+Layers are listed outermost first; a layer may import the layers after it. The output shows
+the layer-to-layer imports, the violations (with example file:line), directories that are
+in no layer, and a draft block for exactly these layers.
+
+Replace the template's block (from `<!-- keel:modules -->` to `<!-- /keel:modules -->`) with
+the draft you chose (`--json` gives it as `draft_block`). Then validate:
 
 ```bash
 keel arch-check           # findings in existing code are recorded in the baseline in step 6
@@ -84,9 +103,37 @@ keel action show tests                      # review: when (push/pr/hotfix), blo
 keel check --action tests                   # make sure it runs
 ```
 
+See what a check finds in the **existing** code (by default only changed files count):
+
+```bash
+keel check --action sql-safety --all-files
+```
+
+Change an action without an editor, or edit its `.md` directly:
+
+```bash
+keel action set lint --when push,pr --no-block
+```
+
+Write the body of each action as the rule itself (what is required, why, how to fix a
+failure), adapted to this repository.
+
 Keep `when: push` checks fast (they run before every push). AI review actions (no `run:`)
-need a provider: **ask the user** which one (`anthropic` by default; see
-step 8 below).
+need a provider: **ask the user** which one (`anthropic` by default; see step 8 below).
+
+**If the repository already has CI** (see `keel inspect`): keep it. Do not move tests that
+need services (databases, queues) into keel; keel jobs run the command on a plain runner.
+Instead, add the existing CI job names to `.keel/config.yml` so the ruleset requires them
+too, and **ask the user** which jobs:
+
+```yaml
+merge:
+  required_checks: [test, docker]
+```
+
+Actions get a toolchain in CI automatically from their command (`go …` → `actions/setup-go`
+with the module cache, `npm`/`pnpm`/`npx` → `actions/setup-node`); override with
+`setup: [go, node, python]`. Plain variables go in `env:` (`keel action set tests --env CGO_ENABLED=1`), secret names in `secrets:`.
 
 ### 6. Record existing problems
 
@@ -109,6 +156,12 @@ keel update               # only if setup status says the release is not pinned
 keel sync                 # .github/workflows/keel.yml, .keel/ruleset.json, pre-push hook
 git diff
 ```
+
+In a linked `git worktree` (other agents may share the repository), `keel sync` does not
+install the pre-push hook, because `.git/hooks` is shared by every worktree; it tells you so.
+Ask the user before running `keel sync --hook`. `keel sync --no-hook` never touches hooks.
+If `keel init` or `keel sync` warns that a file is ignored by `.gitignore`, tell the user:
+ignored files are not committed.
 
 ### 8. AI keys (only if there are AI actions)
 

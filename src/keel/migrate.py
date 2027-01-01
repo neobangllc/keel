@@ -198,7 +198,7 @@ class Migration:
         lines += [
             "",
             "Next: review the new files, run `keel check`, record existing debt with",
-            "`keel baseline update` if needed, then `keel sync` and commit.",
+            "`keel baseline init` if needed, then `keel sync` and commit.",
         ]
         return lines
 
@@ -613,7 +613,7 @@ def plan_migration(git: Git, *, prune: bool = False) -> Migration:
             )
     if (git.root / ".keel/baselines.txt").is_file():
         m.unconverted.append(
-            ".keel/baselines.txt: v3 fingerprints cannot be mapped; run `keel baseline update`"
+            ".keel/baselines.txt: v3 fingerprints cannot be mapped; run `keel baseline init`"
         )
     for rel in (*V3_FILES, str(V3_CONFIG)):
         if (git.root / rel).exists():

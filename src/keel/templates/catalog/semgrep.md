@@ -24,6 +24,7 @@ run: |
   rm -f semgrep.json
 ---
 
-[Semgrep](https://semgrep.dev) rules (`p/default`; use your own ruleset with `--config`).
-Results are converted to the keel findings protocol, so existing findings can be
-baselined (`keel baseline update --action semgrep`) while new ones fail.
+Code does not match the configured [Semgrep](https://semgrep.dev) rules (`p/default`, or
+the ruleset given with `--config`). Fix each finding or, for a reviewed false positive, add a
+`nosemgrep` comment with the reason. Findings that existed when the check was added are in
+the baseline; only new ones fail.

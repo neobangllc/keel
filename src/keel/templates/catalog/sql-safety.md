@@ -12,8 +12,8 @@ run: >-
 ---
 
 Queries pass values as driver parameters (`cursor.execute("... WHERE id = %s", (id,))`,
-`db.Query("... WHERE id = $1", id)`), never by formatting strings. `--multiline` catches
-calls whose SQL starts on the next line.
+`db.Query("... WHERE id = $1", id)`), never by formatting or concatenating strings. The
+check also catches calls whose SQL starts on the next line.
 
-Existing violations: record them with `keel baseline update --action sql-safety` and fix
-them over time. Accept a reviewed exception with `# keel:allow sql-format` on the line.
+Findings that existed when the check was added are in the baseline; only new ones fail.
+Accept a reviewed exception with a `keel:allow sql-format` comment on the line.

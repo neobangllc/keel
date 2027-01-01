@@ -23,10 +23,10 @@ what is left:
 | 1 | Branch | `git switch -c chore/keel-setup` | — |
 | 2 | Initialize | `keel init --dry-run`, `keel init` | — |
 | 3 | Learn the repository | `keel inspect` | — |
-| 4 | Technical design | `keel arch modules --draft`, edits `docs/architecture.md`, `keel arch-check` | which dependency directions are rules |
-| 5 | Checks | `keel action suggest`, `keel action new <name> --from <entry>`, `keel check --action <name>` | which checks to add; which AI provider |
+| 4 | Technical design | `keel arch modules --draft`, then `--group` per layer, edits `docs/architecture.md`, `keel arch-check` | which layers and dependency directions are rules |
+| 5 | Checks | `keel action suggest`, `keel action new <name> --from <entry>`, `keel check --action <name> --all-files` | which checks to add; which AI provider |
 | 6 | Existing problems | `keel baseline init` | what to do with checks that fail today |
-| 7 | CI and hooks | `keel update` (if needed), `keel sync` | — |
+| 7 | CI and hooks | `keel update` (if needed), `keel sync` (no hook in a shared worktree unless you agree) | whether to install the pre-push hook in a shared worktree; which existing CI jobs to require |
 | 8 | AI keys | `keel setup status`, later `keel ai test` | to add the GitHub secrets yourself |
 | 9 | Pull request | `keel check`, commit, push | to review and merge the PR |
 | 10 | Branch protection | `keel sync --github` — **only with your consent** | whether to apply it |

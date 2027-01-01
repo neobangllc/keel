@@ -55,8 +55,8 @@ keel setup status [--json] [--remote] [--repo OWNER/NAME]
 Shows each onboarding step (initialized, design written and `keel:modules` valid, actions
 present and valid, baseline recorded, generated files up to date, AI keys set, rulesets
 applied) and exactly one next step with the command to run or the file to edit. Local and
-read-only; `--remote` also asks the GitHub API for secret names and rulesets. Exit 0 when
-every required step is done, 1 otherwise.
+read-only; `--remote` also asks the GitHub API for secret names and rulesets. Exit codes:
+0 = every required step is done, 1 = steps remain (not an error), 2 = configuration error.
 
 ## keel inspect
 
@@ -73,14 +73,17 @@ between them, installed tools and keel's own state.
 ## keel arch modules
 
 ```text
-keel arch modules [--json] [--draft]
+keel arch modules [--json] [--draft] [--group NAME=PATH[,PATH...]]...
 ```
 
 Candidate modules (children of `internal/`, `pkg/`, `cmd/`, `src/`, …, or top-level
 directories) and today's imports between them, using the same import resolution as
 `keel arch-check`. If `docs/architecture.md` declares modules, also their dependencies and
 the number of violations. `--draft` adds a `keel:modules` block that allows exactly today's
-imports, as a starting point to tighten.
+production imports; test files are excluded and their imports listed separately.
+`--group` (repeatable, outermost layer first) recomputes everything for those layers:
+layer-to-layer imports, violations with examples, directories in no layer, and a block for
+the layers ([details](architecture-check.md#from-directories-to-layers)).
 
 ## keel init
 
@@ -101,7 +104,7 @@ file and directory created so far is removed again.
 
 ```text
 keel check [--stage push|pr|hotfix] [--action NAME] [--target BRANCH] [--base REF]
-           [--label LABEL]... [--json]
+           [--label LABEL]... [--all-files] [-v | --verbose] [--json]
 ```
 
 Runs the actions whose `when` includes the stage, skipping those filtered out by
@@ -114,14 +117,18 @@ Runs the actions whose `when` includes the stage, skipping those filtered out by
 - `--base REF`: compare with this commit (default: merge base with the target; for
   `--stage push`, the upstream of the current branch).
 - `--label LABEL`: act as if the pull request had this label (repeatable).
-- `--json`: print machine-readable results; command output goes to stderr.
+- `--all-files`: treat every tracked file as changed, to see what each check finds in the
+  existing code (useful while setting up; findings already in the baseline still pass).
+- `-v`, `--verbose`: stream every command's output. By default output is shown only for
+  commands that fail without reporting findings; baselined findings appear as a count.
+- `--json`: print machine-readable results, including each command's captured `output`.
 
 In GitHub Actions failures are also written as annotations and to the job summary.
 
 ## keel sync
 
 ```text
-keel sync [--dry-run] [--github] [--repo OWNER/NAME] [--strict]
+keel sync [--dry-run] [--github] [--repo OWNER/NAME] [--strict] [--hook | --no-hook]
 ```
 
 Writes `.github/workflows/keel.yml`, `.keel/ruleset.json`, installs or removes the local
@@ -134,6 +141,11 @@ touched), and applies `format_hook`. See [GitHub integration](github.md).
   rulesets produce an explanation instead of an error.
 - `--repo`: the repository (default: from the `origin` remote).
 - `--strict`: exit 1 when GitHub settings could not be applied.
+- `--hook`: install the pre-push hook even in a linked `git worktree`. By default `sync`
+  skips the hook there, because the hooks directory is shared by every worktree.
+- `--no-hook`: never install, update or remove the pre-push hook.
+
+`sync` warns when a generated file or an action is ignored by `.gitignore`.
 
 ## keel action
 
@@ -146,6 +158,9 @@ keel action show NAME
 keel action edit NAME          # $VISUAL / $EDITOR, validated after saving
 keel action rm NAME            # also drops its baseline entries
 keel action rename OLD NEW     # also moves its baseline entries
+keel action set NAME [--title T] [--when push,pr] [--block | --no-block] [--paths GLOBS]
+                [--branches B] [--skip-labels L] [--timeout MIN] [--run CMD] [--dir DIR]
+                [--setup go,node] [--env NAME=VALUE]... [--unset FIELD]... [--json]
 ```
 
 `catalog` lists the ready-made actions shipped with keel ([docs/examples/actions](examples/actions/)).

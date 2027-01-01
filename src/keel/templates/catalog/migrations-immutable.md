@@ -14,6 +14,5 @@ run: |
 ---
 
 Database migrations that have been merged may already have run somewhere. Changing or
-deleting them makes environments diverge; add a new migration instead.
-`keel action new migrations-immutable --from migrations-immutable` fills in the migration
-directories found in the repository.
+deleting one makes environments diverge. Add a new migration instead; only migrations that
+have never been merged may still change.

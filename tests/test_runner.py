@@ -75,7 +75,10 @@ def test_command_failure_and_output(tmp_path: Path, capsys: pytest.CaptureFixtur
     assert r.status is Status.FAILED
     assert r.summary == "command exited with 3"
     assert r.blocking_failure
-    assert "hi" in capsys.readouterr().err
+    assert r.output == "hi\n" and r.show_output
+    assert capsys.readouterr().err == ""
+    live = run_command(make("---\nrun: echo live\n---\n"), ctx(), tmp_path, Baseline(), stream=True)
+    assert live.output == "" and not live.show_output
 
 
 def test_command_dir(tmp_path: Path) -> None:

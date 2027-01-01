@@ -30,12 +30,36 @@ Every `uses:` is pinned to a full commit SHA:
 release and re-resolves the SHA. The keel Action installs keel and its dependencies from the
 `uv.lock` of that exact commit.
 
+## Toolchains and caching
+
+Each action's job prepares the toolchain its command needs before keel runs it, pinned by
+SHA and cached: `go …` → `actions/setup-go` with `go-version-file` and the module cache,
+`npm`/`pnpm`/`npx`/`node` → `actions/setup-node` (and pnpm) with the package cache. Without
+a cache, a `go vet ./...` that takes seconds locally spent minutes downloading modules in CI.
+Set `setup:` in the action to choose explicitly, `env:` for plain variables and `secrets:`
+for GitHub secrets the command needs.
+
+## A repository that already has CI
+
+Keep the existing workflows. keel jobs run one command on a plain runner; tests that need
+services (a database, a queue) stay in your CI. Make the ruleset require those jobs too:
+
+```yaml
+# .keel/config.yml
+merge:
+  required_checks: [test, docker]
+```
+
 ## The pre-push hook
 
 When at least one action has `when: push`, `keel sync` installs `.git/hooks/pre-push`
 (respecting `core.hooksPath`), which runs `keel check --stage push`. If another tool
 (lefthook, husky, pre-commit) already owns the hook, keel leaves it alone and tells you to
 call `keel check --stage push` from it. Skip once with `git push --no-verify`.
+
+In a linked `git worktree` the hooks directory is shared by every worktree of the
+repository, so `keel sync` does not install the hook there unless you pass `--hook`.
+`--no-hook` never touches hooks.
 
 ## Rulesets and merge settings
 

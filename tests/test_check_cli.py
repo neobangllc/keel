@@ -39,8 +39,10 @@ def test_check_stages_and_blocking(repo: Repo, capfd: pytest.CaptureFixture[str]
 
     assert main(["check", "--stage", "push"]) == 0
     out = capfd.readouterr().out
-    assert "fast-ran" in out
+    assert "fast-ran" not in out  # passing commands stay quiet
     assert "- slow" in out
+    assert main(["check", "--stage", "push", "-v"]) == 0
+    assert "fast-ran" in capfd.readouterr().out
 
     assert main(["check"]) == 1
     out = capfd.readouterr().out

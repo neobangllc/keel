@@ -66,7 +66,72 @@ def _job_id(action: Action) -> str:
     return job
 
 
-def render(actions: list[Action], config: Config) -> str:
+def _join(directory: str | None, name: str) -> str:
+    return f"{directory.rstrip('/')}/{name}" if directory and directory not in (".", "") else name
+
+
+def setup_steps(action: Action, root: Path | None) -> list[str]:
+    """Toolchain steps before keel runs the action (cached, pinned by SHA)."""
+
+    def exists(rel: str) -> bool:
+        return root is not None and (root / rel).is_file()
+
+    lines: list[str] = []
+    for tool in action.setup:
+        if tool == "go":
+            gomod = _join(action.dir, "go.mod")
+            lines += [f"      - uses: {pins.uses(pins.SETUP_GO)}", "        with:"]
+            if root is None or exists(gomod):
+                gosum = _join(action.dir, "go.sum")
+                lines += [f"          go-version-file: {_q(gomod)}", "          cache: true"]
+                if root is None or exists(gosum):
+                    lines.append(f"          cache-dependency-path: {_q(gosum)}")
+            else:
+                lines += ['          go-version: "stable"', "          cache: false"]
+        elif tool == "node":
+            version_file = next(
+                (
+                    f
+                    for f in (_join(action.dir, ".nvmrc"), _join(action.dir, ".node-version"))
+                    if exists(f)
+                ),
+                None,
+            )
+            lock = {
+                "pnpm": _join(action.dir, "pnpm-lock.yaml"),
+                "yarn": _join(action.dir, "yarn.lock"),
+                "npm": _join(action.dir, "package-lock.json"),
+            }
+            manager = next((m for m, f in lock.items() if exists(f)), None)
+            if manager == "pnpm":
+                lines += [
+                    f"      - uses: {pins.uses(pins.PNPM)}",
+                    "        with:",
+                    f"          package_json_file: {_q(_join(action.dir, 'package.json'))}",
+                ]
+            lines += [f"      - uses: {pins.uses(pins.SETUP_NODE)}", "        with:"]
+            lines.append(
+                f"          node-version-file: {_q(version_file)}"
+                if version_file
+                else '          node-version: "lts/*"'
+            )
+            if manager:
+                lines += [
+                    f"          cache: {manager}",
+                    f"          cache-dependency-path: {_q(lock[manager])}",
+                ]
+        elif tool == "python":
+            version_file = _join(action.dir, ".python-version")
+            lines += [f"      - uses: {pins.uses(pins.SETUP_PYTHON)}", "        with:"]
+            lines.append(
+                f"          python-version-file: {_q(version_file)}"
+                if exists(version_file)
+                else '          python-version: "3.x"'
+            )
+    return lines
+
+
+def render(actions: list[Action], config: Config, root: Path | None = None) -> str:
     uses = keel_uses(config)
     branches = "[" + ", ".join(_q(b) for b in config.branches) + "]"
     types = ["opened", "synchronize", "reopened", "ready_for_review", "closed"]
@@ -107,8 +172,13 @@ def render(actions: list[Action], config: Config) -> str:
             "        with:",
             "          fetch-depth: 0",
             "          persist-credentials: false",
+            *setup_steps(action, root),
             f"      - uses: {uses}",
         ]
+        if action.secrets:
+            lines += ["        env:"] + [
+                f"          {s}: ${{{{ secrets.{s} }}}}" for s in action.secrets
+            ]
         if action.run is None:
             # Each AI job gets exactly the one secret its provider needs (none for keyless
             # endpoints such as Ollama). base_url is not secret; keel reads it from the config.

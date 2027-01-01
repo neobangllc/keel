@@ -60,14 +60,24 @@ def _init(git: Git) -> Step:
             "missing: " + ", ".join(missing),
             "run `keel init` (it never overwrites existing files)",
         )
-    return Step(
-        "init",
-        "Initialize keel",
-        True,
-        True,
-        "config, architecture doc, RFC template and AGENTS.md block exist",
-        "",
-    )
+    generated = [str(p) for p in (CONFIG_PATH, ARCH_DOC, RFC_DIR / "0000-template.md")]
+    generated += [name for name in ("AGENTS.md", "CLAUDE.md") if (git.root / name).is_file()]
+    ignored = git.ignored(generated)
+    if any(p in ignored for p in (str(CONFIG_PATH), str(ARCH_DOC))):
+        return Step(
+            "init",
+            "Initialize keel",
+            False,
+            True,
+            "ignored by .gitignore (will not be committed): " + ", ".join(ignored),
+            "un-ignore these files in .gitignore (ask the user first)",
+        )
+    detail = "config, architecture doc, RFC template and AGENTS.md block exist"
+    if ignored:
+        detail += (
+            "; ignored by .gitignore, so not committed: " + ", ".join(ignored) + " (ask the user)"
+        )
+    return Step("init", "Initialize keel", True, True, detail, "")
 
 
 def _architecture(git: Git) -> Step:
@@ -149,7 +159,7 @@ def _sync(git: Git, cfg: config_mod.Config | None, acts: list[actions_mod.Action
         )
     try:
         wanted = {
-            workflow.WORKFLOW_PATH: workflow.render(acts, cfg),
+            workflow.WORKFLOW_PATH: workflow.render(acts, cfg, git.root),
             rulesets_mod.RULESET_PATH: rulesets_mod.render(cfg),
         }
     except KeelError as exc:
@@ -170,7 +180,23 @@ def _sync(git: Git, cfg: config_mod.Config | None, acts: list[actions_mod.Action
     if any(Stage.PUSH in a.when for a in acts):
         hook = git.hooks_dir() / "pre-push"
         if not hook.is_file() or MARKER not in hook.read_text(encoding="utf-8", errors="replace"):
-            note = "; the pre-push hook is not installed on this machine (`keel sync` installs it)"
+            note = (
+                "; the pre-push hook is not installed (this is a linked worktree whose hooks are shared "
+                "by every worktree: install it only with the user's consent, `keel sync --hook`)"
+                if git.is_linked_worktree()
+                else "; the pre-push hook is not installed on this machine (`keel sync` installs it)"
+            )
+    ignored = git.ignored([str(p) for p in wanted] + [str(a.path) for a in acts])
+    if ignored:
+        return Step(
+            "sync",
+            title,
+            False,
+            True,
+            "ignored by .gitignore (GitHub cannot run what is not committed): "
+            + ", ".join(ignored),
+            "un-ignore these files in .gitignore (ask the user first)",
+        )
     if stale:
         return Step(
             "sync",
@@ -308,4 +334,6 @@ def print_text(result: dict[str, Any]) -> str:
     else:
         prefix = "Next" if not result["complete"] else "Required steps are done. Optional next"
         lines.append(f"{prefix} ({result['next']['step']}): {result['next']['do']}")
+    if not result["complete"]:
+        lines.append("(Exit code 1 means setup is not finished yet; it is not an error.)")
     return "\n".join(lines) + "\n"

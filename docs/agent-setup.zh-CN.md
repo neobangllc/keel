@@ -17,10 +17,10 @@ agent 会按下面的步骤做，每做完一步就运行 `keel setup status` �
 | 1 | 开分支 | `git switch -c chore/keel-setup` | — |
 | 2 | 初始化 | `keel init --dry-run`、`keel init` | — |
 | 3 | 了解仓库 | `keel inspect` | — |
-| 4 | 技术方案 | `keel arch modules --draft`，编辑 `docs/architecture.md`，`keel arch-check` | 哪些依赖方向要定成规则 |
-| 5 | 选检查 | `keel action suggest`、`keel action new <名字> --from <示例>`、`keel check --action <名字>` | 加哪些检查；AI 用哪家 |
+| 4 | 技术方案 | `keel arch modules --draft`，再按层 `--group`，编辑 `docs/architecture.md`，`keel arch-check` | 分哪些层、哪些依赖方向要定成规则 |
+| 5 | 选检查 | `keel action suggest`、`keel action new <名字> --from <示例>`、`keel check --action <名字> --all-files` | 加哪些检查；AI 用哪家 |
 | 6 | 老问题进基线 | `keel baseline init` | 现在就失败的检查怎么处理 |
-| 7 | 生成 CI 和钩子 | `keel update`（需要时）、`keel sync` | — |
+| 7 | 生成 CI 和钩子 | `keel update`（需要时）、`keel sync`（在共用的 worktree 里默认不装钩子） | 共用 worktree 时要不要装 pre-push 钩子；已有 CI 的哪些 job 要纳入必需检查 |
 | 8 | AI key | `keel setup status`，之后 `keel ai test` | 请你自己去 GitHub Secrets 里添加 |
 | 9 | 开 PR | `keel check`、提交、推送 | 审阅并合并 PR |
 | 10 | 分支保护 | `keel sync --github`——**只在你同意后** | 要不要应用 |

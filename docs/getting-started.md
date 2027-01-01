@@ -10,7 +10,7 @@ curl -fsSL https://raw.githubusercontent.com/neobangllc/keel/main/install.sh | s
 
 Until keel is published on PyPI, install from a release: `install.sh` downloads the wheel
 from GitHub, checks its SHA-256 (and its attestation when `gh` is available) and installs
-it with `uv tool` or `pipx`. Pin a version with `KEEL_VERSION=4.0.0`. Python 3.11+ and
+it with `uv tool` or `pipx`. Pin a version with `KEEL_VERSION=X.Y.Z` (a version from the releases page). Python 3.11+ and
 `git` are required.
 
 ## 2. Initialize
