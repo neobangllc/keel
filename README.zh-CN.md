@@ -34,7 +34,29 @@ run: uv run pytest -q
 所有测试必须通过，失败会拦住 PR。
 ```
 
-## 什么时候跑什么
+## 怎么用
+
+### 一、接入一次
+
+最省事的办法：装好 keel，在 coding agent（Claude Code、Codex、Cursor 等）里打开仓库，对它说"用 keel 帮我接入这个仓库。先运行 `keel guide agent`，照着做。"agent 会了解仓库、起草技术方案、推荐检查、把老问题记进基线，最后开一个 PR；你只需要确认依赖规则和要加哪些检查。详见[让 coding agent 帮你接入](docs/agent-setup.zh-CN.md)。
+
+手动做也是同一套命令，`keel setup status` 随时告诉你下一步：
+
+```bash
+uv tool install 'keel-review[ai,openai]'
+keel setup status                           # 接入清单 + 唯一的下一步
+keel init                                   # 架构文档、RFC 模板、.keel/、AGENTS.md/CLAUDE.md 受管区块
+keel inspect                                # 语言、已有命令、CI、模块（只读）
+keel arch modules --draft                   # 当前的模块和导入关系 → 写 docs/architecture.md
+keel action suggest                         # 适合的检查，命令按你仓库里的真实命令填好
+keel action new tests --from tests          # 加你想要的
+keel baseline init                          # 老问题记进基线，之后只有新问题会失败
+keel sync                                   # 生成 .github/workflows/keel.yml、.keel/ruleset.json、pre-push 钩子
+```
+
+`keel init` 绝不覆盖已有文件。另见[上手指南](docs/getting-started.md)（英文）。
+
+### 二、平时自动发生
 
 | 时机 | 运行内容 |
 | --- | --- |
@@ -43,19 +65,16 @@ run: uv run pytest -q
 | PR | `when` 含 `pr` 的 action：全部检查和测试，汇总成一个必需检查 `verify` |
 | hotfix PR（`hotfix/…` 分支） | 只跑 `when` 含 `hotfix` 的 action；合并后自动开 issue 列出被跳过的检查 |
 
-## 快速开始
+### 三、改检查
 
 ```bash
-uv tool install keel-review                 # 或 pipx install keel-review，或下面的 install.sh
-keel init                                   # 架构文档、RFC 模板、.keel/、AGENTS.md/CLAUDE.md 受管区块
-keel action new tests --run "uv run pytest -q" --when push --when pr
-keel action new layering --title "数据访问走 repository 层"      # AI 审查 action
-keel check                                  # 本地跑 pr 阶段
-keel sync                                   # 生成 .github/workflows/keel.yml、.keel/ruleset.json、pre-push 钩子
-keel sync --github                          # 应用分支 Rulesets（需要管理员权限）
+keel action suggest | catalog               # 适合的 / keel 自带的全部
+keel action new <名字> --from <示例>         # 或：keel action new <名字> --run '<命令>'
+keel action edit <名字> | rm <名字>
+keel baseline init --action <名字>           # 新加的检查可以先把老问题记进基线
+keel sync                                   # 每次改了 .keel/ 之后都要跑
+keel rfc new '<标题>'                        # 改设计先写 RFC
 ```
-
-`keel init` 绝不覆盖已有文件，只在 `AGENTS.md` 和 `CLAUDE.md` 里插入一个带标记的区块。详见[上手指南](docs/getting-started.md)。
 
 ## 特性
 

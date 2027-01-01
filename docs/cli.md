@@ -7,8 +7,18 @@ keel <command> [options]
 Exit codes: `0` success, `1` a blocking check failed (or `--strict` was not satisfied),
 `2` a usage or configuration error, `130` interrupted.
 
+The commands in the order you use them. Set up once: `guide agent` → `setup status` →
+`init` → `inspect` → `arch modules` → `action suggest` / `action new --from` →
+`baseline init` → `sync`. Afterwards CI and the pre-push hook run `check`. To change checks:
+`action ...`, `baseline ...`, `sync`. Every onboarding command has `--json`; schemas and exit
+codes: [JSON output](json-output.md).
+
 | Command | Purpose |
 | --- | --- |
+| [`guide`](#keel-guide) | the setup playbook for coding agents; a Claude Code skill |
+| [`setup status`](#keel-setup-status) | the onboarding checklist and the single next step |
+| [`inspect`](#keel-inspect) | read-only facts about the repository |
+| [`arch modules`](#keel-arch-modules) | candidate modules and today's imports, a draft `keel:modules` block |
 | [`init`](#keel-init) | create the architecture doc, RFC template, `.keel/` and assistant guidance |
 | [`check`](#keel-check) | run the actions for a stage |
 | [`sync`](#keel-sync) | generate the workflow, pre-push hook and ruleset |
@@ -22,6 +32,55 @@ Exit codes: `0` success, `1` a blocking check failed (or `--strict` was not sati
 | [`migrate`](#keel-migrate) | convert a keel v3 `keel.yml` |
 | [`hotfix-report`](#keel-hotfix-report) | (CI) open the hotfix follow-up issue |
 | `version` | print the version (`keel --version` too) |
+
+## keel guide
+
+```text
+keel guide agent [--json]
+keel guide skill [--install] [--json]
+```
+
+`agent` prints the Markdown playbook coding agents follow to set up and maintain keel:
+order, commands, where to ask the user, and stop points (work on a branch and open a pull
+request, no `keel sync --github` without consent, never read key values). `skill` prints a
+Claude Code skill pointing to it; `--install` writes `.claude/skills/keel/SKILL.md` (never
+overwrites).
+
+## keel setup status
+
+```text
+keel setup status [--json] [--remote] [--repo OWNER/NAME]
+```
+
+Shows each onboarding step (initialized, design written and `keel:modules` valid, actions
+present and valid, baseline recorded, generated files up to date, AI keys set, rulesets
+applied) and exactly one next step with the command to run or the file to edit. Local and
+read-only; `--remote` also asks the GitHub API for secret names and rulesets. Exit 0 when
+every required step is done, 1 otherwise.
+
+## keel inspect
+
+```text
+keel inspect [--json] [--depth N]
+```
+
+Read-only facts, no network and no AI: languages and their share, build files, the
+project's own test/lint/format/type-check commands (Makefile targets, package.json scripts,
+pyproject tools, CI steps, go.mod), tool configs, CI, Dockerfiles, SQL and migration
+directories, a directory tree (`--depth`, default 2), candidate modules with the imports
+between them, installed tools and keel's own state.
+
+## keel arch modules
+
+```text
+keel arch modules [--json] [--draft]
+```
+
+Candidate modules (children of `internal/`, `pkg/`, `cmd/`, `src/`, …, or top-level
+directories) and today's imports between them, using the same import resolution as
+`keel arch-check`. If `docs/architecture.md` declares modules, also their dependencies and
+the number of violations. `--draft` adds a `keel:modules` block that allows exactly today's
+imports, as a starting point to tighten.
 
 ## keel init
 
@@ -79,15 +138,22 @@ touched), and applies `format_hook`. See [GitHub integration](github.md).
 ## keel action
 
 ```text
-keel action list
-keel action new NAME [--run CMD] [--title TITLE] [--when push|pr|hotfix]... [--block | --no-block]
+keel action list [--json]
+keel action catalog [--json]
+keel action suggest [--json]
+keel action new NAME [--from ENTRY] [--run CMD] [--title TITLE] [--when push|pr|hotfix]... [--block | --no-block] [--json]
 keel action show NAME
 keel action edit NAME          # $VISUAL / $EDITOR, validated after saving
 keel action rm NAME            # also drops its baseline entries
 keel action rename OLD NEW     # also moves its baseline entries
 ```
 
-Without `--run`, `new` creates an AI review action. Run `keel sync` afterwards.
+`catalog` lists the ready-made actions shipped with keel ([docs/examples/actions](examples/actions/)).
+`suggest` recommends the ones that fit this repository, explains why, fills in the commands
+the repository already uses and says which tools are missing; it installs and creates
+nothing. `new --from ENTRY` starts from a catalog entry with those commands filled in
+(`--run` overrides). Without `--from` and `--run`, `new` creates an AI review action. Run
+`keel sync` afterwards.
 
 ## keel rfc
 
@@ -139,13 +205,18 @@ A line containing `keel:allow ID` (or `keel:allow all`) is accepted.
 ## keel baseline
 
 ```text
-keel baseline update [--action NAME] [--stage STAGE]
+keel baseline init   [--action NAME] [--json]
+keel baseline update [--action NAME] [--stage STAGE] [--allow-growth --reason TEXT]
 keel baseline prune  [--action NAME] [--stage STAGE]
 ```
 
-Runs the actions and records their current findings in `.keel/baseline.json` (`update`),
-or removes only entries whose findings are gone (`prune`). See
-[findings and baseline](findings.md).
+`init` is for the first time: it runs every command action once over all files (stages and
+path filters are ignored) and records today's findings. It refuses when a baseline exists;
+`--action` records a new action that has no entries yet. Actions that fail without
+reporting findings cannot be baselined and are listed (exit 1). `update` records current
+findings; adding entries to an action that already has some needs `--allow-growth` and a
+`--reason`, which is saved in the file. `prune` removes entries whose findings are gone.
+See [findings and baseline](findings.md).
 
 ## keel update
 

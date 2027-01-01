@@ -7,6 +7,37 @@ described in [docs/versioning.md](docs/versioning.md).
 
 ## [Unreleased]
 
+### Added
+
+- Commands that let a coding agent (or a person) set up keel step by step; each has
+  `--json` ([schemas](docs/json-output.md)):
+  - `keel guide agent`: the setup playbook for agents (order, commands, when to ask the user,
+    stop points); `keel guide skill [--install]`: a Claude Code skill pointing to it.
+  - `keel setup status [--remote]`: the onboarding checklist and the single next step.
+  - `keel inspect`: read-only repository facts (languages, build files, existing commands
+    from Makefiles, package.json, pyproject, CI and go.mod, CI env names, Dockerfiles, SQL and
+    migrations, a directory tree, candidate modules and their imports).
+  - `keel arch modules [--draft]`: candidate modules, today's imports between them and a
+    draft `keel:modules` block.
+  - `keel action catalog`, `keel action suggest`, `keel action new NAME --from ENTRY`: the
+    example actions ship with keel; suggestions say why they fit, use the repository's own
+    commands and report missing tools. New catalog entries: `lint`, `format-check`,
+    `typecheck`, `migrations-immutable`.
+  - `keel baseline init [--action NAME]`: records existing findings the first time (all
+    command actions, all files).
+- `keel init` points `AGENTS.md` / `CLAUDE.md` to the playbook and `keel setup status`.
+- "Let your coding agent set up keel" guide (English and Chinese); the READMEs are organized
+  as set up once / what happens automatically / change the checks.
+
+### Changed
+
+- `keel baseline update` refuses to add entries to an action that already has some unless
+  `--allow-growth --reason '<why>'` is given; the reason is stored in `.keel/baseline.json`
+  and the pull-request guard accepts growth only with such a new note.
+- `keel init` picks the target branch from `origin/HEAD`, then `main`/`master`, and only
+  then the current branch (it used to record a feature branch when run on one).
+- A command that is not installed (exit 127) is reported as "command not found".
+
 ### Fixed
 
 - `install.sh` installs both AI SDKs (`keel-review[ai,openai]`), so OpenAI-format providers

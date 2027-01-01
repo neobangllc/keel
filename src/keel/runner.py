@@ -141,9 +141,10 @@ def run_command(
             return judge_findings(action, findings, baseline, duration)
     if proc.returncode == 0:
         return Result(action, Status.PASSED, "passed", duration=duration)
-    return Result(
-        action, Status.FAILED, f"command exited with {proc.returncode}", duration=duration
-    )
+    summary = f"command exited with {proc.returncode}"
+    if proc.returncode == 127:
+        summary += " (command not found: install the tool or the project's dependencies first)"
+    return Result(action, Status.FAILED, summary, duration=duration)
 
 
 def judge_findings(

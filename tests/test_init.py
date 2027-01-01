@@ -155,6 +155,11 @@ def test_init_is_idempotent_and_never_overwrites(
 def test_init_offline_and_branch_detection(
     repo: Repo, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    repo.git("checkout", "-q", "-b", "feature/x")  # agents run init on a feature branch
+    assert scaffold.detect_branch(Git(repo.root)) == "main"
+    # No main, master, trunk or develop: fall back to the current branch.
+    repo.git("branch", "-m", "main", "release")
+    assert scaffold.detect_branch(Git(repo.root)) == "feature/x"
     repo.git("checkout", "-q", "-b", "develop")
     assert main(["init", "--offline"]) == 0
     text = (repo.root / ".keel/config.yml").read_text()

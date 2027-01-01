@@ -103,6 +103,7 @@ def action_new(
     title: str | None = None,
     when: list[str] | None = None,
     block: bool | None = None,
+    source: str | None = None,
 ) -> Path:
     path = actions_mod.action_path(git.root, name)
     if path.exists():
@@ -111,8 +112,10 @@ def action_new(
     if clash:
         raise KeelError(f"an action named {clash[0]!r} already exists (names are case-insensitive)")
     template = "action-command.md" if run else "action-ai.md"
-    text = render(template, title=title or name, run=run or "")
+    text = source if source is not None else render(template, title=title or name, run=run or "")
     data, body = frontmatter.split(text, template)
+    if source is not None and run:
+        data["run"] = run
     if when:
         stages = [Stage(w).value for w in when]
         data["when"] = stages

@@ -180,3 +180,32 @@ def check(
                         )
                     )
     return with_fingerprints(findings)
+
+
+def dependency_edges(root: Path, model: ArchModel, files: list[str]) -> dict[tuple[str, str], int]:
+    """Count imports between modules: ``{(from_module, to_module): number_of_imports}``.
+
+    ``may_import`` is ignored; this describes what the code does today.
+    """
+    resolver = _Resolver(model)
+    excludes = (*DEFAULT_EXCLUDES, *model.exclude)
+    gomods = _gomods(root, files)
+    edges: dict[tuple[str, str], int] = {}
+    for rel in files:
+        if globs.match_any(rel, excludes):
+            continue
+        if posixpath.splitext(rel)[1].lower() not in (*PY_EXT, *TS_EXT, *GO_EXT):
+            continue
+        source = resolver.module_of(rel)
+        if source is None:
+            continue
+        try:
+            text = (root / rel).read_text(encoding="utf-8", errors="replace")
+        except OSError:  # pragma: no cover - the file vanished while reading
+            continue
+        for imp in _imports_for(rel, text, model, gomods):
+            target = resolver.target_module(imp)
+            if target is not None and target.name != source.name:
+                key = (source.name, target.name)
+                edges[key] = edges.get(key, 0) + 1
+    return dict(sorted(edges.items()))

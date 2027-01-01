@@ -20,7 +20,7 @@ own design; keel checks itself against it (see `.keel/actions/`).
 | Layer | Modules | Responsibility | May depend on |
 | --- | --- | --- | --- |
 | CLI | `cli.py`, `__main__.py` | argument parsing, printing, exit codes | everything |
-| Commands | `scaffold`, `manage`, `migrate`, `update`, `hotfix`, `scan` | one user-facing command each | core, arch, sync |
+| Commands | `scaffold`, `manage`, `migrate`, `update`, `hotfix`, `scan`, `facts`, `catalog`, `setup_status` | one user-facing command each (`facts` backs `inspect`, `arch modules` and `action suggest`) | core, arch, sync |
 | Features | `arch/`, `ai/`, `sync/` | architecture check, AI review, workflow/hook/ruleset generation | core (ai: also arch) |
 | Core | `providers`, `actions`, `config`, `context`, `runner`, `check`, `report`, `findings`, `repo`, `globs`, `frontmatter`, `fsplan`, `rfc`, `release`, `templates`, `pins`, `errors` | document models, stage detection, running actions, findings and baseline | (nothing above) |
 
@@ -55,7 +55,8 @@ modules:
     paths: [src/keel/cli.py, src/keel/__main__.py]
   - name: commands
     paths: [src/keel/scaffold.py, src/keel/manage.py, src/keel/migrate.py, src/keel/update.py,
-            src/keel/hotfix.py, src/keel/scan.py]
+            src/keel/hotfix.py, src/keel/scan.py, src/keel/facts.py, src/keel/catalog.py,
+            src/keel/setup_status.py]
     may_import: [core, arch, sync]
   - name: arch
     paths: [src/keel/arch]

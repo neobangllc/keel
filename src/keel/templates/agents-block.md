@@ -6,3 +6,7 @@
    Run them locally with `keel check` before pushing.
 4. A change that does not fit the architecture or an accepted RFC needs a new RFC first
    (`keel rfc new '<title>'`), not a workaround.
+
+## Setting up or changing keel
+
+Run `keel guide agent` and follow it; `keel setup status` shows the next step.

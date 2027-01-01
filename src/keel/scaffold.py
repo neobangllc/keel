@@ -34,9 +34,16 @@ def release_version() -> str:
 
 
 def detect_branch(git: Git) -> str:
+    """The branch pull requests merge into: origin's HEAD, else main/master, else the current branch.
+
+    Agents run `keel init` on a feature branch, so the current branch is only a last resort.
+    """
     head = git.run("symbolic-ref", "--short", "refs/remotes/origin/HEAD", check=False).strip()
     if head.startswith("origin/"):
         return head.removeprefix("origin/")
+    for name in ("main", "master", "trunk", "develop"):
+        if git.rev_parse(f"refs/remotes/origin/{name}") or git.rev_parse(f"refs/heads/{name}"):
+            return name
     branch = git.current_branch()
     return branch if branch and branch != "HEAD" else "main"
 

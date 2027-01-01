@@ -116,15 +116,37 @@ def test_baseline_update_prune_and_guard(
     repo.write("app/api/z.py", "from app.db import y\n")
     assert main(["check"]) == 1
     capsys.readouterr()
-    # Recording it in the baseline is caught by the guard.
-    assert main(["baseline", "update"]) == 0
+    # The baseline only shrinks: update refuses to add entries without a reason.
+    assert main(["baseline", "update"]) == 2
+    assert "the baseline only shrinks" in capsys.readouterr().err
+    assert main(["baseline", "update", "--allow-growth"]) == 2
+    assert "--reason" in capsys.readouterr().err
+    # Entries added behind keel's back are caught by the guard in the pull request.
+    from keel.findings import Baseline
+
+    hand = Baseline.load(repo.root)
+    hand.entries["arch"] = hand.entries["arch"] | {"0000000000000000"}
+    hand.save(repo.root)
     assert main(["check"]) == 1
     assert "baseline entries were added for existing actions: arch (+1)" in capsys.readouterr().out
+    # A recorded reason is a deliberate, reviewable exception.
+    repo.git("checkout", "--", ".keel/baseline.json")
+    assert (
+        main(["baseline", "update", "--allow-growth", "--reason", "legacy module, tracked in #12"])
+        == 0
+    )
+    data = json.loads(Path(".keel/baseline.json").read_text())
+    assert (
+        data["notes"][0]["reason"] == "legacy module, tracked in #12"
+        and data["notes"][0]["added"] == 1
+    )
+    assert main(["check"]) == 0
+    capsys.readouterr()
 
     # Fixing everything lets prune shrink the baseline.
     Path("app/api/z.py").unlink()
     Path("app/api/x.py").write_text("x = 1\n")
-    assert main(["check"]) == 1
+    assert main(["check"]) == 0
     assert "fixed (run `keel baseline prune`)" in capsys.readouterr().out
     assert main(["baseline", "prune"]) == 0
     assert json.loads(Path(".keel/baseline.json").read_text())["actions"] == {}
