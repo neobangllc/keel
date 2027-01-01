@@ -7,6 +7,8 @@ described in [docs/versioning.md](docs/versioning.md).
 
 ## [Unreleased]
 
+## [4.3.0] — 2027-01-01
+
 Fixes from the first real onboarding (nichepop-backend, done by an agent with
 `keel guide agent` only).
 
@@ -447,7 +449,8 @@ Released as **dev-standards**.
 - Reusable workflows: `pr-title`, `secrets`, `go`, `node`, `python`.
 - `install.sh` one-command installer.
 
-[Unreleased]: https://github.com/neobangllc/keel/compare/v4.2.0...HEAD
+[Unreleased]: https://github.com/neobangllc/keel/compare/v4.3.0...HEAD
+[4.3.0]: https://github.com/neobangllc/keel/compare/v4.2.0...v4.3.0
 [4.2.0]: https://github.com/neobangllc/keel/compare/v4.1.0...v4.2.0
 [4.1.0]: https://github.com/neobangllc/keel/compare/v4.0.0...v4.1.0
 [4.0.0]: https://github.com/neobangllc/keel/compare/v3.0.0...v4.0.0

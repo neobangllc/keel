@@ -28,6 +28,11 @@ class Fit:
     paths: tuple[str, ...] | None = None  # `paths` filled from the repository
 
 
+# SQL passed to execute/query/raw as an f-string or as a string joined with %, + or .format.
+SQL_PATTERN = (
+    r"""(?i)(execute|query|raw)\(\s*(f["\x27]|["\x27][^"\x27]*\b(select|insert|update|delete)"""
+    + r"""\b[^"\x27]*["\x27]\s*(%|\+|\.format))"""
+)
 MIN_SHARE = 2.0  # percent of code; languages below this do not drive suggestions
 SQL_LANGS = {
     "Go": ("**/*.go", ("**/*_test.go",)),
@@ -131,8 +136,7 @@ def _sql(facts: Facts) -> Fit | None:
     excludes = [e for lang in langs for e in SQL_LANGS[lang][1]]
     parts = [
         "keel scan --rule sql-format --multiline",
-        '--pattern \'(?i)(execute|query|raw)\\(\\s*(f["\\x27]|["\\x27][^"\\x27]*\\b(select|insert|update|delete)'
-        '\\b[^"\\x27]*["\\x27]\\s*(%|\\+|\\.format))\'',
+        f"--pattern '{SQL_PATTERN}'",
         *(f"--include '{i}'" for i in includes),
         *(f"--exclude '{e}'" for e in excludes),
         "--message 'SQL built from strings; pass parameters to the driver instead'",
