@@ -3,15 +3,22 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
+import json
 import os
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import Any
 
 from keel import __version__, hotfix, manage, migrate, providers, scaffold
 from keel import actions as actions_mod
+from keel import catalog as catalog_mod
+from keel import check as check_mod
 from keel import config as config_mod
+from keel import facts as facts_mod
 from keel import scan as scan_mod
+from keel import setup_status as setup_mod
 from keel import update as update_mod
 from keel.ai import review as ai_review
 from keel.ai.provider import MissingCredentials, ProviderError
@@ -21,13 +28,17 @@ from keel.arch import model as arch_model
 from keel.check import CheckOptions, print_results, run_check, update_baseline
 from keel.config import resolve_ai
 from keel.errors import KeelError
+from keel.findings import BASELINE_PATH as BASELINE_FILE
 from keel.findings import dump
+from keel.fsplan import Plan
 from keel.repo import Git
 from keel.runner import AIReviewer
 from keel.sync import run as sync_run
 from keel.sync.github import RestClient, resolve_token
+from keel.templates import render as render_template
 
 Handler = Callable[[argparse.Namespace], int]
+SKILL_PATH = ".claude/skills/keel/SKILL.md"
 
 
 def _add_check(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -71,13 +82,31 @@ def _add_arch_check(sub: argparse._SubParsersAction[argparse.ArgumentParser]) ->
 def _add_baseline(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     p = sub.add_parser("baseline", help="record or prune accepted findings (.keel/baseline.json)")
     bsub = p.add_subparsers(dest="baseline_command", metavar="<command>", required=True)
+    init = bsub.add_parser(
+        "init",
+        help="first time: run every action once and record today's findings",
+        description="Only while there is no baseline yet (or, with --action, for an action without entries). "
+        "Runs every command action over all files, ignoring stages and path filters.",
+    )
+    init.add_argument("--action", metavar="NAME", help="only this (new) action")
+    init.add_argument("--json", action="store_true", help="print machine-readable results")
+    init.set_defaults(handler=_cmd_baseline_init)
     for name, text in (
-        ("update", "record the current findings of the actions as accepted debt"),
+        ("update", "record current findings; adding entries needs --allow-growth --reason"),
         ("prune", "drop baseline entries whose findings are fixed"),
     ):
         b = bsub.add_parser(name, help=text)
         b.add_argument("--action", metavar="NAME", help="only this action")
         b.add_argument("--stage", choices=["push", "pr", "hotfix"], default="pr")
+        if name == "update":
+            b.add_argument(
+                "--allow-growth",
+                action="store_true",
+                help="allow new entries for actions that have some",
+            )
+            b.add_argument(
+                "--reason", metavar="TEXT", help="why the new findings are accepted (recorded)"
+            )
         b.set_defaults(handler=_cmd_baseline)
 
 
@@ -129,9 +158,18 @@ def _add_rfc(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
 def _add_action(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     p = sub.add_parser("action", help="create and manage actions in .keel/actions/")
     asub = p.add_subparsers(dest="action_command", metavar="<command>", required=True)
-    asub.add_parser("list", help="list actions")
+    lst = asub.add_parser("list", help="list actions")
+    lst.add_argument("--json", action="store_true", help="print machine-readable results")
+    cat = asub.add_parser("catalog", help="list the ready-made actions shipped with keel")
+    cat.add_argument("--json", action="store_true", help="print machine-readable results")
+    sug = asub.add_parser("suggest", help="recommend catalog actions that fit this repository")
+    sug.add_argument("--json", action="store_true", help="print machine-readable results")
     new = asub.add_parser("new", help="create .keel/actions/<name>.md")
     new.add_argument("name")
+    new.add_argument(
+        "--from", dest="from_entry", metavar="ENTRY", help="start from a catalog entry"
+    )
+    new.add_argument("--json", action="store_true", help="print machine-readable results")
     new.add_argument("--run", metavar="CMD", help="command to run (omit for an AI review action)")
     new.add_argument("--title")
     new.add_argument("--when", action="append", choices=["push", "pr", "hotfix"], help="repeatable")
@@ -149,6 +187,48 @@ def _add_action(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> Non
     ren.add_argument("name")
     ren.add_argument("new_name")
     p.set_defaults(handler=_cmd_action)
+
+
+def _add_setup(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    p = sub.add_parser("setup", help="onboarding checklist and the next step")
+    ssub = p.add_subparsers(dest="setup_command", metavar="<command>", required=True)
+    st = ssub.add_parser(
+        "status",
+        help="what is done, what is not, and the single next step",
+        description="Exit 0 when every required step is done, 1 otherwise. Never reads key values.",
+    )
+    st.add_argument("--json", action="store_true", help="print machine-readable results")
+    st.add_argument(
+        "--remote", action="store_true", help="also check GitHub secrets (names only) and rulesets"
+    )
+    st.add_argument(
+        "--repo", metavar="OWNER/NAME", help="GitHub repository for --remote (default: from origin)"
+    )
+    p.set_defaults(handler=_cmd_setup)
+    ins = sub.add_parser("inspect", help="read-only facts about the repository (no network, no AI)")
+    ins.add_argument("--json", action="store_true", help="print machine-readable results")
+    ins.add_argument("--depth", type=int, default=2, help="directory tree depth (default 2)")
+    ins.set_defaults(handler=_cmd_inspect)
+    arch = sub.add_parser("arch", help="architecture helpers for writing docs/architecture.md")
+    archsub = arch.add_subparsers(dest="arch_command", metavar="<command>", required=True)
+    mods = archsub.add_parser("modules", help="candidate modules and today's imports between them")
+    mods.add_argument("--json", action="store_true", help="print machine-readable results")
+    mods.add_argument("--draft", action="store_true", help="also print a draft keel:modules block")
+    arch.set_defaults(handler=_cmd_arch)
+    guide = sub.add_parser("guide", help="playbooks for coding agents")
+    gsub = guide.add_subparsers(dest="guide_command", metavar="<command>", required=True)
+    ga = gsub.add_parser("agent", help="print the setup playbook for coding agents (Markdown)")
+    ga.add_argument("--json", action="store_true", help='print {"markdown": ...}')
+    gs = gsub.add_parser(
+        "skill", help="print (or --install) a Claude Code skill that points to the playbook"
+    )
+    gs.add_argument(
+        "--install",
+        action="store_true",
+        help="write .claude/skills/keel/SKILL.md (never overwrites)",
+    )
+    gs.add_argument("--json", action="store_true", help="print machine-readable results")
+    guide.set_defaults(handler=_cmd_guide)
 
 
 def _add_update_migrate(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -212,6 +292,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_rfc(sub)
     _add_action(sub)
     _add_update_migrate(sub)
+    _add_setup(sub)
     _add_scan(sub)
     hot = sub.add_parser(
         "hotfix-report", help="(CI) open an issue listing checks a merged hotfix skipped"
@@ -273,8 +354,18 @@ def _cmd_arch_check(args: argparse.Namespace) -> int:
 def _cmd_baseline(args: argparse.Namespace) -> int:
 
     git = Git.discover()
+    growth = getattr(args, "allow_growth", False)
+    reason = getattr(args, "reason", None)
+    if growth and not (reason and reason.strip()):
+        raise KeelError("--allow-growth needs --reason '<why these findings are accepted>'")
     _, results = run_check(git, CheckOptions(stage=args.stage, action=args.action), stream=False)
-    changed = update_baseline(git, results, prune_only=args.baseline_command == "prune")
+    changed = update_baseline(
+        git,
+        results,
+        prune_only=args.baseline_command == "prune",
+        allow_growth=growth,
+        reason=reason,
+    )
     if not changed:
         print("baseline unchanged")
     for line in changed:
@@ -358,10 +449,7 @@ def _cmd_init(args: argparse.Namespace) -> int:
     for note in notes:
         print(f"note: {note}")
     if not args.dry_run:
-        print(
-            "\nNext: describe the design in docs/architecture.md, add checks with "
-            "`keel action new <name>`, then run `keel sync` and commit."
-        )
+        print("\nNext: run `keel setup status` — it shows the remaining steps and what to do next.")
     return 0
 
 
@@ -381,16 +469,75 @@ def _cmd_rfc(args: argparse.Namespace) -> int:
     return 0
 
 
+def _emit(data: Any) -> None:
+    sys.stdout.write(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+
+
 def _cmd_action(args: argparse.Namespace) -> int:
     git = Git.discover()
     cmd = args.action_command
     if cmd == "list":
-        print("\n".join(manage.action_list(git)))
+        if args.json:
+            _emit(
+                [
+                    {
+                        "name": a.name,
+                        "title": a.title,
+                        "kind": a.kind,
+                        "when": [s.value for s in a.when],
+                        "block": a.block,
+                        "run": a.run,
+                        "paths": list(a.paths),
+                        "path": str(a.path),
+                    }
+                    for a in actions_mod.load_all(git.root)
+                ]
+            )
+        else:
+            print("\n".join(manage.action_list(git)))
+        return 0
+    if cmd == "catalog":
+        entries = catalog_mod.catalog()
+        if args.json:
+            _emit(entries)
+        else:
+            width = max(len(e["name"]) for e in entries)
+            for e in entries:
+                print(f"{e['name'].ljust(width)}  {e['kind']:<7}  {e['summary']}")
+            print("\nSee which fit this repository: keel action suggest")
+        return 0
+    if cmd == "suggest":
+        existing = {a.name for a in actions_mod.load_all(git.root)}
+        suggestions = catalog_mod.suggest(facts_mod.collect(git), existing)
+        if args.json:
+            _emit(suggestions)
+        else:
+            print(_suggest_text(suggestions))
         return 0
     if cmd == "new":
+        source = None
+        if args.from_entry:
+            source = catalog_mod.document(catalog_mod.get(args.from_entry), facts_mod.collect(git))
         path = manage.action_new(
-            git, args.name, run=args.run, title=args.title, when=args.when, block=args.block
+            git,
+            args.name,
+            run=args.run,
+            title=args.title,
+            when=args.when,
+            block=args.block,
+            source=source,
         )
+        if args.json:
+            created = actions_mod.load_one(git.root, args.name)
+            _emit(
+                {
+                    "created": str(path),
+                    "name": created.name,
+                    "run": created.run,
+                    "kind": created.kind,
+                }
+            )
+            return 0
         print(f"created {path}")
     elif cmd == "show":
         sys.stdout.write(manage.action_show(git, args.name))
@@ -403,6 +550,142 @@ def _cmd_action(args: argparse.Namespace) -> int:
         print(f"renamed to {manage.action_rename(git, args.name, args.new_name)}")
     print("Run `keel sync` to update the workflow and hooks.")
     return 0
+
+
+def _suggest_text(suggestions: list[dict[str, Any]]) -> str:
+    if not suggestions:
+        return "No catalog action fits what keel found. Create one with: keel action new <name> --run '<cmd>'"
+    lines = []
+    for priority in ("recommended", "optional"):
+        group = [s for s in suggestions if s["priority"] == priority]
+        if not group:
+            continue
+        lines.append(f"{priority.capitalize()}:")
+        for s in group:
+            exists = " (already added)" if s["exists"] else ""
+            lines.append(f"  {s['name']}{exists} — {s['title']}")
+            lines.append(f"      why: {s['reason']}")
+            if s["run"]:
+                run_lines = s["run"].strip().splitlines()
+                more = " …" if len(run_lines) > 1 else ""
+                lines.append(f"      runs: {run_lines[0]}{more}")
+            missing = [t["name"] for t in s["tools"] if not t["installed"]]
+            if missing:
+                lines.append(f"      not installed here: {', '.join(missing)}")
+            if not s["exists"]:
+                lines.append(f"      add: {s['create']}")
+        lines.append("")
+    lines.append("Ask the user which to add; nothing is installed or created by this command.")
+    return "\n".join(lines)
+
+
+def _cmd_setup(args: argparse.Namespace) -> int:
+    git = Git.discover()
+    client = None
+    repo = None
+    if args.remote:
+        repo = args.repo or git.github_slug()
+        token = resolve_token()
+        if not repo or not token:
+            raise KeelError(
+                "--remote needs a GitHub repository (origin or --repo) and a token (GH_TOKEN or `gh auth login`)"
+            )
+        client = RestClient(token)
+    result = setup_mod.status(git, client=client, repo=repo)
+    if args.json:
+        _emit(result)
+    else:
+        sys.stdout.write(setup_mod.print_text(result))
+    return 0 if result["complete"] else 1
+
+
+def _cmd_inspect(args: argparse.Namespace) -> int:
+    git = Git.discover()
+    facts = facts_mod.collect(git, depth=args.depth)
+    if args.json:
+        _emit(facts.to_dict())
+        return 0
+    sys.stdout.write(facts_mod.print_text(facts))
+    return 0
+
+
+def _cmd_arch(args: argparse.Namespace) -> int:
+    git = Git.discover()
+    files = git.ls_files()
+    modules, deps = facts_mod.modules_and_edges(git.root, files)
+    result: dict[str, Any] = {"candidates": modules, "dependencies": deps}
+    declared = None
+    with contextlib.suppress(KeelError):
+        declared = arch_model.load(git.root)
+    if declared is not None and declared.modules:
+        dmods, ddeps = facts_mod.modules_and_edges(git.root, files, list(declared.modules))
+        findings = arch_check.check(git.root, declared, files)
+        result["declared"] = {"modules": dmods, "dependencies": ddeps, "violations": len(findings)}
+    if args.draft:
+        result["draft_block"] = facts_mod.draft_block(modules)
+    if args.json:
+        _emit(result)
+        return 0
+    sys.stdout.write(facts_mod.print_modules(result))
+    return 0
+
+
+def _cmd_guide(args: argparse.Namespace) -> int:
+    if args.guide_command == "agent":
+        text = render_template("agent-guide.md")
+        if args.json:
+            _emit({"markdown": text})
+        else:
+            sys.stdout.write(text)
+        return 0
+    text = render_template("skill.md")
+    if not args.install:
+        if args.json:
+            _emit({"path": SKILL_PATH, "markdown": text})
+        else:
+            sys.stdout.write(text)
+        return 0
+    git = Git.discover()
+    plan = Plan(git.root)
+    plan.create(SKILL_PATH, text)
+    plan.apply()
+    change = plan.changes[0]
+    if args.json:
+        _emit({"path": SKILL_PATH, "action": change.action})
+    else:
+        print(f"{change.action}: {SKILL_PATH}" + (f" ({change.reason})" if change.reason else ""))
+    return 0
+
+
+def _cmd_baseline_init(args: argparse.Namespace) -> int:
+    git = Git.discover()
+    result = check_mod.baseline_init(git, args.action, stream=not args.json)
+    if args.json:
+        _emit(
+            {
+                "recorded": result.recorded,
+                "clean": result.clean,
+                "cannot_baseline": result.unbaselinable,
+                "skipped": result.skipped,
+            }
+        )
+    else:
+        for name, n in result.recorded.items():
+            print(f"  recorded {n} existing finding(s) for {name}")
+        for name in result.clean:
+            print(f"  {name}: nothing to record")
+        for name, why in result.skipped.items():
+            print(f"  {name}: skipped ({why})")
+        for name, why in result.unbaselinable.items():
+            print(f"  {name}: FAILS on existing code and cannot be baselined ({why})")
+        if result.unbaselinable:
+            print(
+                "\nThese actions fail today without reporting individual findings. Fix the code or install "
+                "what they need, narrow the action (paths, command), or make the command write findings "
+                "(docs/findings.md). Then record them with `keel baseline init --action <name>`."
+            )
+        print(f"\nWrote {BASELINE_FILE}. From now on only new problems fail.")
+    return 1 if result.unbaselinable else 0
 
 
 def _cmd_update(args: argparse.Namespace) -> int:

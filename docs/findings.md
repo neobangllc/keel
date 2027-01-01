@@ -30,10 +30,11 @@ tool (semgrep, trivy, …) with a few lines of `jq` or Python to do the same.
 ## The baseline: `.keel/baseline.json`
 
 Adopting a check on an existing code base usually starts with known violations. Record them
-once:
+once, when setting up:
 
 ```bash
-keel baseline update --action sql-safety
+keel baseline init                      # every action, the first time
+keel baseline init --action sql-safety  # a check added later
 ```
 
 ```json
@@ -47,6 +48,9 @@ findings are reported ("2 fixed (run `keel baseline prune`)"):
 keel baseline prune
 ```
 
-**The baseline only shrinks.** A pull request that adds entries for an action that already
-existed on the base branch fails the `keel-baseline` check. A new action may start with a
-baseline in the same pull request that adds it.
+**The baseline only shrinks.** `keel baseline update` refuses to add entries to an action
+that already has some. A deliberate exception needs
+`keel baseline update --allow-growth --reason '<why>'`; the reason is stored under `notes`
+in the file and reviewed in the pull request. A pull request that adds entries for an
+existing action without such a new note fails the `keel-baseline` check. A new action may
+start with a baseline in the same pull request that adds it.

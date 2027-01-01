@@ -38,7 +38,33 @@ run: uv run pytest -q
 All tests pass. Failures block the pull request.
 ```
 
-## How it runs
+## Using keel
+
+### 1. Set up once
+
+The easiest way: install keel, open the repository in your coding agent (Claude Code,
+Codex, Cursor, …) and say *"Set up keel in this repository. Run `keel guide agent` and
+follow it."* The agent inspects the repository, drafts the technical design, proposes
+checks, records existing problems in a baseline and opens a pull request; you confirm the
+design rules and the checks. See [Let your coding agent set up keel](docs/agent-setup.md).
+
+By hand it is the same commands; `keel setup status` always tells you the next one:
+
+```bash
+uv tool install 'keel-review[ai,openai]'
+keel setup status                           # checklist + the single next step
+keel init                                   # architecture doc, RFC template, .keel/, AGENTS.md/CLAUDE.md block
+keel inspect                                # languages, existing commands, CI, modules (read-only)
+keel arch modules --draft                   # modules and imports today → write docs/architecture.md
+keel action suggest                         # checks that fit, with your real commands filled in
+keel action new tests --from tests          # add the ones you want
+keel baseline init                          # record existing problems; only new ones fail
+keel sync                                   # .github/workflows/keel.yml, .keel/ruleset.json, pre-push hook
+```
+
+`keel init` never overwrites a file you have. See also [Getting started](docs/getting-started.md).
+
+### 2. What happens automatically
 
 | When | What runs |
 | --- | --- |
@@ -47,20 +73,16 @@ All tests pass. Failures block the pull request.
 | pull request | actions with `when: pr` — all checks and tests; one required `verify` check |
 | hotfix pull request (`hotfix/…`) | only actions with `when: hotfix`; after merging, an issue lists the skipped checks |
 
-## Quick start
+### 3. Change the checks
 
 ```bash
-uv tool install keel-review                 # or pipx install keel-review, or install.sh (below)
-keel init                                   # architecture doc, RFC template, .keel/, AGENTS.md/CLAUDE.md block
-keel action new tests --run "uv run pytest -q" --when push --when pr
-keel action new layering --title "Data access goes through repositories"   # an AI review action
-keel check                                  # run the pr stage locally
-keel sync                                   # .github/workflows/keel.yml, .keel/ruleset.json, pre-push hook
-keel sync --github                          # apply branch rulesets (needs admin)
+keel action suggest | catalog               # what fits / everything keel ships
+keel action new <name> --from <entry>       # or: keel action new <name> --run '<command>'
+keel action edit <name> | rm <name>
+keel baseline init --action <name>          # a new check may start with a baseline
+keel sync                                   # after every change to .keel/
+keel rfc new '<title>'                      # design changes start with an RFC
 ```
-
-`keel init` never overwrites a file you have; it only adds a marked block to `AGENTS.md`
-and `CLAUDE.md`. See [Getting started](docs/getting-started.md).
 
 ## Highlights
 

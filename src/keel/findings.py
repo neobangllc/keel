@@ -123,6 +123,8 @@ def dump(findings: list[Finding]) -> str:
 @dataclass
 class Baseline:
     entries: dict[str, set[str]] = field(default_factory=dict)
+    # Recorded reasons for deliberate growth: {"date", "action", "added", "reason"}.
+    notes: list[dict[str, Any]] = field(default_factory=list)
 
     @classmethod
     def from_text(cls, text: str | None, source: str = str(BASELINE_PATH)) -> Baseline:
@@ -140,7 +142,15 @@ class Baseline:
             if not isinstance(fps, list) or not all(isinstance(x, str) for x in fps):
                 raise ConfigError(f"{source}: actions.{name} must be a list of fingerprints")
             entries[str(name)] = set(fps)
-        return cls(entries)
+        notes = data.get("notes", [])
+        if not isinstance(notes, list) or not all(
+            isinstance(n, dict)
+            and isinstance(n.get("action"), str)
+            and isinstance(n.get("reason"), str)
+            for n in notes
+        ):
+            raise ConfigError(f"{source}: notes must be a list of {{action, reason, ...}} objects")
+        return cls(entries, notes)
 
     @classmethod
     def load(cls, root: Path) -> Baseline:
@@ -157,11 +167,16 @@ class Baseline:
             self.entries.pop(action, None)
 
     def render(self) -> str:
-        data = {
+        data: dict[str, Any] = {
             "version": 1,
             "actions": {k: sorted(v) for k, v in sorted(self.entries.items()) if v},
         }
+        if self.notes:
+            data["notes"] = self.notes
         return json.dumps(data, indent=2) + "\n"
+
+    def exists(self, root: Path) -> bool:
+        return (root / BASELINE_PATH).is_file()
 
     def save(self, root: Path) -> None:
         path = root / BASELINE_PATH
