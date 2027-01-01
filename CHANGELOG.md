@@ -7,6 +7,8 @@ described in [docs/versioning.md](docs/versioning.md).
 
 ## [Unreleased]
 
+## [4.2.0] — 2027-01-01
+
 ### Added
 
 - Commands that let a coding agent (or a person) set up keel step by step; each has
@@ -408,7 +410,8 @@ Released as **dev-standards**.
 - Reusable workflows: `pr-title`, `secrets`, `go`, `node`, `python`.
 - `install.sh` one-command installer.
 
-[Unreleased]: https://github.com/neobangllc/keel/compare/v4.1.0...HEAD
+[Unreleased]: https://github.com/neobangllc/keel/compare/v4.2.0...HEAD
+[4.2.0]: https://github.com/neobangllc/keel/compare/v4.1.0...v4.2.0
 [4.1.0]: https://github.com/neobangllc/keel/compare/v4.0.0...v4.1.0
 [4.0.0]: https://github.com/neobangllc/keel/compare/v3.0.0...v4.0.0
 [4.0.0-rc.1]: https://github.com/neobangllc/keel/releases/tag/v4.0.0-rc.1
