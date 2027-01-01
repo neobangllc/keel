@@ -1,5 +1,5 @@
 ---
-title: 实现方式符合架构与 RFC
+title: Implementation follows the architecture and RFCs
 when: [pr]
 block: false
 paths: ["src/**"]

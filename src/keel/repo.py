@@ -115,6 +115,27 @@ class Git:
         m = _GITHUB_REMOTE.match(url)
         return m.group("slug") if m else None
 
+    def ignored(self, paths: list[str]) -> list[str]:
+        """The given paths that .gitignore (or info/exclude) ignores; they would never be committed."""
+        if not paths:
+            return []
+        proc = subprocess.run(
+            ["git", "check-ignore", "--no-index", "--", *paths],
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+        )
+        return [line for line in proc.stdout.splitlines() if line]
+
+    def is_linked_worktree(self) -> bool:
+        """True in a `git worktree add` checkout: its hooks directory is shared with every worktree."""
+        git_dir = self.run("rev-parse", "--absolute-git-dir", check=False).strip()
+        common = self.run("rev-parse", "--git-common-dir", check=False).strip()
+        if not git_dir or not common:
+            return False
+        common_path = Path(common) if Path(common).is_absolute() else self.root / common
+        return Path(git_dir).resolve() != common_path.resolve()
+
     def hooks_dir(self) -> Path:
         out = self.run("rev-parse", "--git-path", "hooks").strip()
         path = Path(out)

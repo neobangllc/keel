@@ -25,6 +25,21 @@ class Fit:
     reason: str
     run: str | None = None  # command filled from the repository, None = keep the catalog's
     tools: tuple[str, ...] = ()
+    paths: tuple[str, ...] | None = None  # `paths` filled from the repository
+
+
+MIN_SHARE = 2.0  # percent of code; languages below this do not drive suggestions
+SQL_LANGS = {
+    "Go": ("**/*.go", ("**/*_test.go",)),
+    "Python": ("**/*.py", ("**/tests/**", "**/test_*.py", "**/*_test.py")),
+    "TypeScript": ("**/*.ts", ("**/*.test.ts", "**/*.spec.ts")),
+    "JavaScript": ("**/*.js", ("**/*.test.js", "**/*.spec.js")),
+}
+
+
+def significant(facts: Facts) -> set[str]:
+    """Languages that make up a real part of the code (at least MIN_SHARE percent)."""
+    return {lang["name"] for lang in facts.languages if lang["percent"] >= MIN_SHARE}
 
 
 @dataclass(frozen=True)
@@ -77,7 +92,7 @@ def _typecheck(facts: Facts) -> Fit | None:
             cmd["command"],
             (_first_word(cmd["command"]),),
         )
-    if facts.has_build("typescript"):
+    if facts.has_build("typescript") and "TypeScript" in significant(facts):
         return Fit("recommended", "tsconfig.json is present", "npx tsc --noEmit", ("npx",))
     return None
 
@@ -109,15 +124,26 @@ def _implementation_review(facts: Facts) -> Fit | None:
 
 
 def _sql(facts: Facts) -> Fit | None:
-    langs = facts.language_names() & {"Go", "Python", "TypeScript", "JavaScript"}
+    langs = sorted(significant(facts) & set(SQL_LANGS))
     if not langs or (facts.sql.get("files", 0) == 0 and not facts.sql.get("migration_dirs")):
         return None
+    includes = [SQL_LANGS[lang][0] for lang in langs]
+    excludes = [e for lang in langs for e in SQL_LANGS[lang][1]]
+    parts = [
+        "keel scan --rule sql-format --multiline",
+        '--pattern \'(?i)(execute|query|raw)\\(\\s*(f["\\x27]|["\\x27][^"\\x27]*\\b(select|insert|update|delete)'
+        '\\b[^"\\x27]*["\\x27]\\s*(%|\\+|\\.format))\'',
+        *(f"--include '{i}'" for i in includes),
+        *(f"--exclude '{e}'" for e in excludes),
+        "--message 'SQL built from strings; pass parameters to the driver instead'",
+    ]
+    run = " \\\n  ".join(parts) + "\n"
     return Fit(
         "recommended",
-        f"{facts.sql['files']} SQL file(s) next to {', '.join(sorted(langs))} code; "
-        "catches SQL built from strings",
-        None,
+        f"{facts.sql['files']} SQL file(s) next to {', '.join(langs)} code; catches SQL built from strings",
+        run,
         (),
+        tuple(includes),
     )
 
 
@@ -139,7 +165,7 @@ def _migrations(facts: Facts) -> Fit | None:
 
 
 def _ruff_changed(facts: Facts) -> Fit | None:
-    if "Python" not in facts.language_names():
+    if "Python" not in significant(facts):
         return None
     has_ruff = any(c["tool"] == "ruff" for c in facts.tool_configs) or any(
         "ruff" in c["command"] for c in facts.commands
@@ -325,8 +351,11 @@ def document(entry: Entry, facts: Facts | None) -> str:
     if facts is None:
         return text
     fit = entry.fit(facts)
-    if fit is None or fit.run is None:
+    if fit is None or (fit.run is None and fit.paths is None):
         return text
     data, body = frontmatter.split(text, entry.name)
-    data["run"] = fit.run
+    if fit.run is not None:
+        data["run"] = fit.run
+    if fit.paths is not None:
+        data["paths"] = list(fit.paths)
     return frontmatter.render(data, body)

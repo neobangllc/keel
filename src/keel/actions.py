@@ -30,8 +30,28 @@ FIELDS = {
     "run",
     "dir",
     "ai",
+    "env",
+    "secrets",
+    "setup",
 }
 DEFAULT_TIMEOUT = 10
+SETUPS = ("go", "node", "python")
+_ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_GO = re.compile(r"(^|[\s;&|(])(go|gofmt|golangci-lint|staticcheck|govulncheck)\s")
+_NODE = re.compile(r"(^|[\s;&|(])(npm|npx|pnpm|yarn|node|bun|tsc|eslint|prettier|vitest|jest)\s")
+
+
+def infer_setup(run: str | None) -> tuple[str, ...]:
+    """Toolchains a command needs on a GitHub runner, guessed from the words it runs."""
+    if not run:
+        return ()
+    text = f" {run} "
+    found = []
+    if _GO.search(text):
+        found.append("go")
+    if _NODE.search(text):
+        found.append("node")
+    return tuple(found)
 
 
 class Stage(StrEnum):
@@ -55,6 +75,9 @@ class Action:
     body: str
     path: Path
     ai: AIOverride | None = None
+    env: tuple[tuple[str, str], ...] = ()  # plain (non-secret) environment variables
+    secrets: tuple[str, ...] = ()  # names of GitHub secrets exposed as environment variables
+    setup: tuple[str, ...] = ()  # toolchains the generated job prepares: go, node, python
 
     @property
     def kind(self) -> str:
@@ -124,6 +147,39 @@ def parse(name: str, text: str, path: Path) -> Action:
     if run is None and workdir is not None:
         raise ConfigError(f"{where}: 'dir' only applies to actions with 'run'")
 
+    env: list[tuple[str, str]] = []
+    raw_env = data.get("env")
+    if raw_env is not None:
+        if not isinstance(raw_env, dict):
+            raise ConfigError(f"{where}: 'env' must be a mapping of NAME: value")
+        for key, value in raw_env.items():
+            if not isinstance(key, str) or not _ENV_NAME.match(key):
+                raise ConfigError(
+                    f"{where}: env name {key!r} is not a valid environment variable name"
+                )
+            if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+                raise ConfigError(
+                    f"{where}: env.{key} must be a string or number (put secrets under 'secrets')"
+                )
+            env.append((key, str(value)))
+    secrets = _list(data, "secrets", where)
+    for secret in secrets:
+        if not _ENV_NAME.match(secret):
+            raise ConfigError(
+                f"{where}: secret name {secret!r} is not a valid environment variable name"
+            )
+    if "setup" in data:
+        setup = _list(data, "setup", where)
+        bad = [s for s in setup if s not in SETUPS]
+        if bad:
+            raise ConfigError(
+                f"{where}: 'setup' values must be {', '.join(SETUPS)} (got {', '.join(bad)})"
+            )
+    else:
+        setup = infer_setup(run if isinstance(run, str) else None)
+    if run is None and (env or secrets or "setup" in data):
+        raise ConfigError(f"{where}: 'env', 'secrets' and 'setup' only apply to actions with 'run'")
+
     ai_override: AIOverride | None = None
     if "ai" in data:
         if run is not None:
@@ -157,6 +213,9 @@ def parse(name: str, text: str, path: Path) -> Action:
         body=body,
         path=path,
         ai=ai_override,
+        env=tuple(env),
+        secrets=secrets,
+        setup=tuple(dict.fromkeys(setup)),
     )
 
 

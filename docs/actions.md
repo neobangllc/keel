@@ -41,6 +41,9 @@ most 64 characters. Names are unique without regard to case (`Lint.md` and `lint
 | `run` | string | none | Shell command (bash with `-eo pipefail`). Without it the action is an [AI review](ai-review.md). |
 | `dir` | relative path | repository root | Working directory for `run`. |
 | `ai` | mapping | `ai:` in `.keel/config.yml` | Only for actions without `run`: `provider`, `model`, `api_key_env`, `base_url` for this action ([providers](ai-review.md#providers)). |
+| `env` | mapping | none | Plain (non-secret) environment variables for `run`, locally and in CI, e.g. `{CGO_ENABLED: "1"}`. |
+| `secrets` | list | none | Names of GitHub secrets the CI job passes to `run` as environment variables; locally they come from your environment. |
+| `setup` | list of `go`, `node`, `python` | guessed from `run` | Toolchains the generated CI job prepares before running the command, pinned by SHA and cached: `go` → `actions/setup-go` with `go-version-file` and the module cache, `node` → `actions/setup-node` (plus pnpm when `pnpm-lock.yaml` exists) with the package cache, `python` → `actions/setup-python`. `setup: []` turns the guess off. |
 
 Unknown fields are errors (with a "did you mean" hint), so typos never silently disable a
 check.

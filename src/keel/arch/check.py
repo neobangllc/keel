@@ -182,10 +182,28 @@ def check(
     return with_fingerprints(findings)
 
 
-def dependency_edges(root: Path, model: ArchModel, files: list[str]) -> dict[tuple[str, str], int]:
+# Test code by language. Tests usually may import anything (fixtures, test databases), so the
+# recommended keel:modules block excludes them; `dependency_edges(..., tests=True)` counts them.
+TEST_GLOBS: dict[str, tuple[str, ...]] = {
+    "Go": ("**/*_test.go", "**/testdata/**"),
+    "TypeScript": ("**/*.test.*", "**/*.spec.*", "**/__tests__/**"),
+    "JavaScript": ("**/*.test.*", "**/*.spec.*", "**/__tests__/**"),
+    "Python": ("**/test_*.py", "**/*_test.py", "**/tests/**", "**/conftest.py"),
+}
+ALL_TEST_GLOBS = tuple(dict.fromkeys(g for globs_ in TEST_GLOBS.values() for g in globs_))
+
+
+def is_test_file(path: str) -> bool:
+    return globs.match_any(path, ALL_TEST_GLOBS)
+
+
+def dependency_edges(
+    root: Path, model: ArchModel, files: list[str], *, tests: bool = False
+) -> dict[tuple[str, str], int]:
     """Count imports between modules: ``{(from_module, to_module): number_of_imports}``.
 
-    ``may_import`` is ignored; this describes what the code does today.
+    ``may_import`` is ignored; this describes what the code does today. Production code is
+    counted by default; ``tests=True`` counts only test files instead.
     """
     resolver = _Resolver(model)
     excludes = (*DEFAULT_EXCLUDES, *model.exclude)
@@ -195,6 +213,8 @@ def dependency_edges(root: Path, model: ArchModel, files: list[str]) -> dict[tup
         if globs.match_any(rel, excludes):
             continue
         if posixpath.splitext(rel)[1].lower() not in (*PY_EXT, *TS_EXT, *GO_EXT):
+            continue
+        if is_test_file(rel) != tests:
             continue
         source = resolver.module_of(rel)
         if source is None:

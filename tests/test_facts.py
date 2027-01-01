@@ -32,8 +32,8 @@ def test_go_facts(repo: Repo) -> None:
     assert f.sql["migration_dirs"] == ["deploy/migrations"] and f.sql["files"] == 1
     names = {m["name"] for m in f.modules}
     assert names == {"api", "store", "server"}
-    assert {"from": "api", "to": "store", "imports": 1} in f.dependencies
-    assert {"from": "server", "to": "api", "imports": 1} in f.dependencies
+    assert {"from": "api", "to": "store", "imports": 1, "test_imports": 0} in f.dependencies
+    assert {"from": "server", "to": "api", "imports": 1, "test_imports": 0} in f.dependencies
     assert {"path": "internal", "files": 3} in f.tree
     assert f.keel["conventional_commits"] == 0.5  # "initial" and "feat: go service"
     assert f.keel["initialized"] is False and f.keel["declared_modules"] == 0

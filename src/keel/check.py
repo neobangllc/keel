@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import sys
 from dataclasses import dataclass
@@ -27,6 +28,8 @@ class CheckOptions:
     base: str | None = None
     labels: tuple[str, ...] = ()
     json: bool = False
+    all_files: bool = False  # treat every tracked file as changed (see what a check finds today)
+    verbose: bool = False  # stream every command's output live
 
 
 def _guard_action() -> Action:
@@ -84,7 +87,10 @@ def run_check(
     all_actions = actions_mod.load_all(git.root)
     selected = [actions_mod.load_one(git.root, opts.action)] if opts.action else all_actions
     ctx = detect(git, cfg, stage=opts.stage, target=opts.target, base=opts.base, labels=opts.labels)
+    if opts.all_files:
+        ctx = dataclasses.replace(ctx, changed_files=tuple(git.ls_files()))
     baseline = Baseline.load(git.root)
+    live = stream and opts.verbose and not opts.json
 
     def announce(action: Action) -> None:
         if opts.json:
@@ -94,11 +100,26 @@ def run_check(
         else:
             print(f"── {action.name}: {action.title}", flush=True)
 
+    def done(result: Result) -> None:
+        if opts.json:
+            return
+        if not live and result.output and (opts.verbose or result.show_output):
+            sys.stdout.write(
+                result.output if result.output.endswith("\n") else result.output + "\n"
+            )
+        if ctx.ci:
+            print("::endgroup::", flush=True)
+
     results = run_actions(
-        selected, ctx, git.root, baseline, ai_reviewer=ai_reviewer, on_start=announce, stream=stream
+        selected,
+        ctx,
+        git.root,
+        baseline,
+        ai_reviewer=ai_reviewer,
+        on_start=announce,
+        on_done=done,
+        stream=live,
     )
-    if ctx.ci and not opts.json:
-        print("::endgroup::", flush=True)
     if not opts.action:
         guard = baseline_guard(git, ctx, baseline)
         if guard:

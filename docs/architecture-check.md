@@ -57,6 +57,37 @@ exclude: ["**/generated/**"]
 - **exclude**: files never checked (dependencies, build output and virtual environments are
   always excluded).
 
+## Test files
+
+Tests usually may import anything: fixtures, fakes, a shared test database. The recommended
+block excludes them, and `keel arch modules --draft` does so, listing test-only imports
+separately:
+
+| Language | `exclude` patterns |
+| --- | --- |
+| Go | `**/*_test.go`, `**/testdata/**` |
+| TypeScript / JavaScript | `**/*.test.*`, `**/*.spec.*`, `**/__tests__/**` |
+| Python | `**/test_*.py`, `**/*_test.py`, `**/tests/**`, `**/conftest.py` |
+
+To keep production code away from test helpers, add a forbid rule, e.g.
+`{id: no-test-helpers, from: ["internal/**"], exclude: ["**/*_test.go"], import: ["internal/testdb"]}`.
+
+## From directories to layers
+
+`keel arch modules --draft` proposes one module per directory, which is too fine for most
+services. Group directories into layers (outermost first; a layer may import the layers
+after it) and let keel compute the layer-to-layer imports and violations on today's code:
+
+```bash
+keel arch modules --group web=cmd,internal/http --group service=internal/service,internal/orders \
+                  --group store=internal/repository --group core=internal/model
+```
+
+The output lists the imports between layers (production and test separately), each
+violation with example locations, the directories that are in no layer yet, and a
+`keel:modules` block for exactly these layers (`--json` → `draft_block`). Existing
+violations become baseline entries with `keel baseline init`.
+
 ## How imports are resolved
 
 | Language | Imports read | Resolution |

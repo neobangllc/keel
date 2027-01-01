@@ -7,6 +7,43 @@ described in [docs/versioning.md](docs/versioning.md).
 
 ## [Unreleased]
 
+Fixes from the first real onboarding (nichepop-backend, done by an agent with
+`keel guide agent` only).
+
+### Added
+
+- `keel sync --no-hook` and `--hook`. In a linked `git worktree` (its `.git/hooks` is shared
+  by every worktree) `keel sync` no longer installs the pre-push hook unless `--hook` is
+  given, and says so.
+- `keel check --all-files` shows what each check finds in the existing code; `-v` streams
+  every command's output.
+- `keel arch modules --group NAME=PATH,...`: group directories into layers and get the
+  layer-to-layer imports, violations with examples, unassigned directories and a draft
+  block. Imports from test files are counted separately everywhere, and drafts exclude test
+  files (recommended patterns for Go, TS/JS and Python are documented).
+- Action fields `env` (plain variables), `secrets` (GitHub secret names) and `setup`
+  (`go`, `node`, `python`; guessed from the command). Generated jobs prepare the toolchain
+  with `actions/setup-go` (`go-version-file`, module cache) and `actions/setup-node`
+  (package cache, pnpm), pinned by SHA.
+- `keel action set NAME --when … --no-block …` changes an action without an editor.
+- `keel init`, `keel sync` and `keel setup status` warn when a generated file is ignored
+  by `.gitignore`.
+- The agent playbook explains repositories that already have CI (keep it, require its jobs
+  with `merge.required_checks`), test files in the architecture, layers, `--all-files`,
+  editing actions and the worktree hook rule.
+
+### Changed
+
+- `keel check` shows a command's output only when it fails without reporting findings
+  (baselined findings appear as a count); `--json` includes the captured output.
+- Catalog actions describe their rule instead of how to use the catalog; titles are all in
+  English; "record existing problems" is always `keel baseline init`.
+- `keel action suggest` ignores languages below 2% of the code; `sql-safety` created with
+  `--from` scans only the languages the repository uses.
+- Multi-line commands are written as YAML `|` blocks.
+- `keel setup status` explains that exit code 1 means "not finished yet".
+- README install examples no longer name a stale version.
+
 ## [4.2.0] — 2027-01-01
 
 ### Added

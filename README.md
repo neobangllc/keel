@@ -123,13 +123,13 @@ action on another model): [AI review → Providers](docs/ai-review.md#providers)
 uv tool install keel-review
 pipx install keel-review
 curl -fsSL https://raw.githubusercontent.com/neobangllc/keel/main/install.sh | sh                    # latest release
-curl -fsSL https://raw.githubusercontent.com/neobangllc/keel/main/install.sh | KEEL_VERSION=4.0.0 sh  # pinned
+curl -fsSL https://raw.githubusercontent.com/neobangllc/keel/main/install.sh | KEEL_VERSION=X.Y.Z sh  # pinned
 ```
 
 `install.sh` downloads the wheel from the GitHub release, verifies its SHA-256 and, when the
 GitHub CLI is available, its attestation. Requires Python 3.11+ and `git`.
 Until the package is on PyPI, use `install.sh` or
-`uv tool install "keel-review[ai,openai] @ https://github.com/neobangllc/keel/releases/download/v4.1.0/keel_review-4.1.0-py3-none-any.whl"`.
+`uv tool install "keel-review[ai,openai] @ https://github.com/neobangllc/keel/releases/download/vX.Y.Z/keel_review-X.Y.Z-py3-none-any.whl"` (replace X.Y.Z with a version from the [releases](https://github.com/neobangllc/keel/releases)).
 
 ## Documentation
 

@@ -6,5 +6,6 @@ timeout: 5
 run: make format-check
 ---
 
-Code is formatted with the project's formatter. Fix locally with the formatter itself
-(`gofmt -w .`, `npm run format`, `ruff format`, ...) before pushing.
+Code is formatted exactly as the project's formatter writes it, so diffs show only real
+changes. Fix a failure by running the formatter on the reported files and committing the
+result.

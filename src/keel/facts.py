@@ -21,10 +21,12 @@ import yaml
 
 from keel import actions as actions_mod
 from keel import globs
-from keel.arch.check import DEFAULT_EXCLUDES, dependency_edges
+from keel.arch.check import DEFAULT_EXCLUDES, TEST_GLOBS, dependency_edges
+from keel.arch.check import check as check_arch
 from keel.arch.model import ArchModel, Module
 from keel.arch.model import load as arch_load
 from keel.config import CONFIG_PATH
+from keel.errors import KeelError
 from keel.repo import Git
 
 LANGUAGES = {
@@ -194,9 +196,6 @@ class Facts:
         return asdict(self)
 
     # -- helpers used by suggestions
-    def language_names(self) -> set[str]:
-        return {lang["name"] for lang in self.languages}
-
     def has_build(self, kind: str) -> bool:
         return any(b["kind"] == kind for b in self.build_files)
 
@@ -522,6 +521,7 @@ def modules_and_edges(
     code = _code_files(files)
     model = ArchModel(modules=tuple(mods), python_roots=(".", "src"))
     edges = dependency_edges(root, model, files)
+    test_edges = dependency_edges(root, model, files, tests=True)
     described = []
     for m in mods:
         inside = [f for f in code for p in m.paths if f == p or f.startswith(p + "/")]
@@ -535,22 +535,112 @@ def modules_and_edges(
                 "language": langs.most_common(1)[0][0] if langs else None,
                 "imports": sorted({t for (s, t) in edges if s == m.name}),
                 "imported_by": sorted({s for (s, t) in edges if t == m.name}),
+                "test_imports": sorted({t for (s, t) in test_edges if s == m.name}),
             }
         )
-    deps = [{"from": s, "to": t, "imports": n} for (s, t), n in edges.items()]
-    return described, deps
+    deps = [
+        {"from": s, "to": t, "imports": n, "test_imports": test_edges.get((s, t), 0)}
+        for (s, t), n in edges.items()
+    ]
+    deps += [
+        {"from": s, "to": t, "imports": 0, "test_imports": n}
+        for (s, t), n in test_edges.items()
+        if (s, t) not in edges
+    ]
+    return described, sorted(deps, key=lambda d: (d["from"], d["to"]))
 
 
-def draft_block(modules: list[dict[str, Any]]) -> str:
-    """A ``keel:modules`` block describing today's dependencies; an agent tightens it."""
-    data = {
+def test_globs_for(languages: set[str]) -> list[str]:
+    return list(dict.fromkeys(g for lang in sorted(languages) for g in TEST_GLOBS.get(lang, ())))
+
+
+def group_report(
+    root: Path, files: list[str], groups: list[tuple[str, tuple[str, ...]]]
+) -> dict[str, Any]:
+    """Recompute dependencies for user-chosen groups (layers, outermost first).
+
+    A group may import the groups listed after it. Production imports pointing to an earlier
+    (outer) group are violations; test files are excluded and counted separately.
+    """
+    names = [name for name, _ in groups]
+    if len(set(names)) != len(names):
+        raise KeelError("group names must be unique")
+    modules = [
+        Module(name=name, paths=paths, may_import=tuple(names[i + 1 :]))
+        for i, (name, paths) in enumerate(groups)
+    ]
+    code = _code_files(files)
+    langs = {
+        LANGUAGES[ext]
+        for f in code
+        if (ext := posixpath.splitext(f)[1].lower()) in LANGUAGES
+        and LANGUAGES[ext] in MODULE_LANGUAGES
+    }
+    exclude = tuple(test_globs_for(langs))
+    model = ArchModel(modules=tuple(modules), python_roots=(".", "src"), exclude=exclude)
+    described, deps = modules_and_edges(root, files, modules)
+    findings = check_arch(root, model, files)
+    violations: dict[str, dict[str, Any]] = {}
+    for f in findings:
+        v = violations.setdefault(f.rule, {"rule": f.rule, "count": 0, "examples": []})
+        v["count"] += 1
+        if len(v["examples"]) < 5:
+            v["examples"].append(f.location())
+    covered = [p for _, paths in groups for p in paths]
+    unassigned = [
+        {"path": m.paths[0], "files": sum(1 for f in code if f.startswith(m.paths[0] + "/"))}
+        for m in candidate_modules(root, files)
+        if len(m.paths) == 1
+        and not any(m.paths[0] == c or m.paths[0].startswith(c.rstrip("/") + "/") for c in covered)
+    ]
+    block_data: dict[str, Any] = {
+        "modules": [
+            {"name": m.name, "paths": list(m.paths), "may_import": list(m.may_import or ())}
+            for m in modules
+        ],
+        "forbid": [],
+        "exclude": list(exclude),
+    }
+    return {
+        "groups": described,
+        "dependencies": deps,
+        "violations": sorted(violations.values(), key=lambda v: -v["count"]),
+        "unassigned": unassigned,
+        "draft_block": _block(block_data),
+    }
+
+
+def _block(data: dict[str, Any]) -> str:
+    body = yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=100).strip()
+    note = ""
+    if data.get("exclude"):
+        note = (
+            "# Test files are excluded: tests may import anything (fixtures, test databases).\n"
+            "# Remove a pattern from `exclude` to check those tests too.\n"
+        )
+    return f"<!-- keel:modules -->\n```yaml\n{note}{body}\n```\n<!-- /keel:modules -->\n"
+
+
+def draft_block(modules: list[dict[str, Any]], languages: set[str] | None = None) -> str:
+    """A ``keel:modules`` block allowing today's production imports; an agent tightens it.
+
+    Test files are excluded (they may import anything); their imports are not in ``may_import``.
+    """
+    data: dict[str, Any] = {
         "modules": [
             {"name": m["name"], "paths": m["paths"], "may_import": m["imports"]} for m in modules
         ],
         "forbid": [],
     }
-    body = yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=100).strip()
-    return f"<!-- keel:modules -->\n```yaml\n{body}\n```\n<!-- /keel:modules -->\n"
+    langs = (
+        languages
+        if languages is not None
+        else {m["language"] for m in modules if m.get("language")}
+    )
+    exclude = test_globs_for(langs)
+    if exclude:
+        data["exclude"] = exclude
+    return _block(data)
 
 
 def keel_state(root: Path) -> dict[str, Any]:
@@ -671,11 +761,18 @@ def print_modules(result: dict[str, Any]) -> str:
         where = m["paths"][0] + (f" (+{len(m['paths']) - 1} more)" if len(m["paths"]) > 1 else "")
         out.append(f"  {m['name']:<20} {where:<36} {m['files']:>4} files  {m['language'] or ''}")
     out.append("")
-    out.append("Imports between them today (from → to: count):")
-    deps = sorted(result["dependencies"], key=lambda d: -d["imports"])
+    out.append("Imports between them today, production code (from → to: count):")
+    deps = sorted((d for d in result["dependencies"] if d["imports"]), key=lambda d: -d["imports"])
     out += [f"  {d['from']} → {d['to']}: {d['imports']}" for d in deps[:60]] or ["  none"]
     if len(deps) > 60:
         out.append(f"  … {len(deps) - 60} more (--json)")
+    test_only = [d for d in result["dependencies"] if d.get("test_imports") and not d["imports"]]
+    if test_only:
+        out.append(
+            f"Only test files add {len(test_only)} more edge(s), e.g. "
+            + ", ".join(f"{d['from']} → {d['to']}" for d in test_only[:5])
+            + " (not in the draft; tests are excluded)"
+        )
     if "declared" in result:
         d = result["declared"]
         out += [
@@ -686,10 +783,43 @@ def print_modules(result: dict[str, Any]) -> str:
     if "draft_block" in result:
         out += [
             "",
-            "Draft keel:modules block (allows exactly today's imports; tighten it with the user):",
+            "Draft keel:modules block (allows exactly today's production imports; tests are excluded):",
             "",
             result["draft_block"],
         ]
     else:
         out += ["", "Add --draft for a keel:modules block to start docs/architecture.md from."]
+    out += [
+        "",
+        "Too many modules? Group them into layers, outermost first, and see the layer-to-layer",
+        "imports and violations: keel arch modules --group web=internal/http --group core=internal/model ...",
+    ]
+    return "\n".join(out) + "\n"
+
+
+def print_groups(result: dict[str, Any]) -> str:
+    out = ["Layers (outermost first; a layer may import the layers listed after it):"]
+    for g in result["groups"]:
+        out.append(f"  {g['name']:<16} {', '.join(g['paths'])[:60]:<60} {g['files']:>5} files")
+    out += ["", "Imports between layers, production code (from → to: count, +test imports):"]
+    for d in result["dependencies"]:
+        tests = f" (+{d['test_imports']} in tests)" if d.get("test_imports") else ""
+        out.append(f"  {d['from']} → {d['to']}: {d['imports']}{tests}")
+    if not result["dependencies"]:
+        out.append("  none")
+    out += [
+        "",
+        f"Violations (an inner layer imports an outer one): {sum(v['count'] for v in result['violations'])}",
+    ]
+    for v in result["violations"]:
+        out.append(f"  {v['rule']}: {v['count']}  e.g. {', '.join(v['examples'][:3])}")
+    if result["unassigned"]:
+        out += ["", "Directories with code that are in no layer (add them to a --group):"]
+        out += [f"  {u['path']} ({u['files']} files)" for u in result["unassigned"][:30]]
+    out += [
+        "",
+        "Draft keel:modules block for these layers (violations become baseline entries):",
+        "",
+        result["draft_block"],
+    ]
     return "\n".join(out) + "\n"

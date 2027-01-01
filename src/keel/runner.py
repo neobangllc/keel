@@ -5,7 +5,6 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
-import sys
 import tempfile
 import time
 from collections.abc import Callable
@@ -38,6 +37,12 @@ class Result:
     new_findings: list[Finding] = field(default_factory=list)
     stale_baseline: set[str] = field(default_factory=set)
     duration: float = 0.0
+    output: str = ""  # the command's combined stdout/stderr when it was captured
+
+    @property
+    def show_output(self) -> bool:
+        """Raw output matters when the command failed without reporting findings."""
+        return self.status is Status.ERROR or (self.status is Status.FAILED and not self.findings)
 
     @property
     def blocking_failure(self) -> bool:
@@ -65,6 +70,7 @@ def action_env(
     action: Action, ctx: RunContext, changed_path: Path, findings_path: Path
 ) -> dict[str, str]:
     env = dict(os.environ)
+    env.update(dict(action.env))
     env.update(
         {
             "KEEL_ACTION": action.name,
@@ -92,8 +98,10 @@ def run_command(
     root: Path,
     baseline: Baseline,
     *,
-    stream: bool = True,
+    stream: bool = False,
 ) -> Result:
+    """Run ``action``. With ``stream`` the output goes straight to the terminal; otherwise it
+    is captured in ``Result.output`` and the caller decides whether to show it."""
     if action.run is None:
         raise ValueError(f"{action.name} has no run command")
     cwd = root / action.dir if action.dir else root
@@ -123,13 +131,12 @@ def run_command(
                 duration=time.monotonic() - start,
             )
         duration = time.monotonic() - start
-        if not stream and proc.stdout:
-            sys.stderr.write(proc.stdout)
+        output = proc.stdout or ""
         if findings_path.is_file():
             try:
                 findings = read_file(findings_path)
             except ConfigError as exc:
-                return Result(action, Status.ERROR, str(exc), duration=duration)
+                return Result(action, Status.ERROR, str(exc), duration=duration, output=output)
             if proc.returncode not in (0, 1):
                 return Result(
                     action,
@@ -137,14 +144,17 @@ def run_command(
                     f"command exited with {proc.returncode}",
                     findings=findings,
                     duration=duration,
+                    output=output,
                 )
-            return judge_findings(action, findings, baseline, duration)
+            result = judge_findings(action, findings, baseline, duration)
+            result.output = output
+            return result
     if proc.returncode == 0:
-        return Result(action, Status.PASSED, "passed", duration=duration)
+        return Result(action, Status.PASSED, "passed", duration=duration, output=output)
     summary = f"command exited with {proc.returncode}"
     if proc.returncode == 127:
         summary += " (command not found: install the tool or the project's dependencies first)"
-    return Result(action, Status.FAILED, summary, duration=duration)
+    return Result(action, Status.FAILED, summary, duration=duration, output=output)
 
 
 def judge_findings(
@@ -186,7 +196,8 @@ def run_actions(
     *,
     ai_reviewer: AIReviewer | None = None,
     on_start: Callable[[Action], None] | None = None,
-    stream: bool = True,
+    on_done: Callable[[Result], None] | None = None,
+    stream: bool = False,
 ) -> list[Result]:
     results: list[Result] = []
     for action in actions:
@@ -203,6 +214,8 @@ def run_actions(
             results.append(run_command(action, ctx, root, baseline, stream=stream))
         elif ai_reviewer is not None:
             results.append(ai_reviewer(action, ctx))
+        if on_done:
+            on_done(results[-1])
     return results
 
 

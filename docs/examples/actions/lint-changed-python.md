@@ -11,5 +11,6 @@ run: |
   echo "$files" | xargs uvx ruff format --check
 ---
 
-Only the Python files changed by this push or pull request are linted, so a legacy code
-base can adopt ruff gradually. `KEEL_CHANGED_FILES_PATH` lists the changed files.
+Python files changed by a push or pull request pass `ruff check` and `ruff format
+--check`. Only the changed files are checked, so existing code adopts the rules as it is
+touched.

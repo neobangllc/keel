@@ -161,12 +161,12 @@ action 里的 `ai:` 字段会覆盖全局设置；如果换了 `provider`，全�
 uv tool install keel-review
 pipx install keel-review
 curl -fsSL https://raw.githubusercontent.com/neobangllc/keel/main/install.sh | sh                    # 最新版本
-curl -fsSL https://raw.githubusercontent.com/neobangllc/keel/main/install.sh | KEEL_VERSION=4.0.0 sh  # 固定版本
+curl -fsSL https://raw.githubusercontent.com/neobangllc/keel/main/install.sh | KEEL_VERSION=X.Y.Z sh  # 固定版本
 ```
 
 `install.sh` 从 GitHub Release 下载 wheel，校验 SHA-256，装了 GitHub CLI 时还会校验来源证明（attestation）。需要 Python 3.11+ 和 `git`。
 包发布到 PyPI 之前，请用 `install.sh`，或
-`uv tool install "keel-review[ai,openai] @ https://github.com/neobangllc/keel/releases/download/v4.1.0/keel_review-4.1.0-py3-none-any.whl"`。
+`uv tool install "keel-review[ai,openai] @ https://github.com/neobangllc/keel/releases/download/vX.Y.Z/keel_review-X.Y.Z-py3-none-any.whl"`（把 X.Y.Z 换成 [Releases](https://github.com/neobangllc/keel/releases) 里的版本号）。
 
 ## 文档
 

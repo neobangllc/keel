@@ -6,5 +6,5 @@ timeout: 10
 run: make lint
 ---
 
-The project's linter passes. `keel action new lint --from lint` fills `run` with the lint
-command found in the repository (`go vet ./...`, `npm run lint`, `ruff check`, ...).
+The linter reports no problems in the code. Fix each reported problem; if a report is
+wrong, silence it with the linter's own mechanism and say why in a comment.

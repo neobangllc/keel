@@ -60,6 +60,17 @@ def _add_check(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
         metavar="LABEL",
         help="pretend the PR has this label",
     )
+    p.add_argument(
+        "--all-files",
+        action="store_true",
+        help="treat every tracked file as changed: see what each check finds in the existing code",
+    )
+    p.add_argument(
+        "-v",
+        "--verbose",
+        action="store_true",
+        help="show every command's output (by default only failing commands without findings)",
+    )
     p.add_argument("--json", action="store_true", help="print machine-readable results")
     p.set_defaults(handler=_cmd_check)
 
@@ -125,6 +136,20 @@ def _add_sync(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     p.add_argument(
         "--strict", action="store_true", help="exit 1 when GitHub settings could not be applied"
     )
+    hooks = p.add_mutually_exclusive_group()
+    hooks.add_argument(
+        "--hook",
+        dest="hook",
+        action="store_true",
+        default=None,
+        help="install the pre-push hook even in a linked worktree (its hooks are shared)",
+    )
+    hooks.add_argument(
+        "--no-hook",
+        dest="hook",
+        action="store_false",
+        help="never install, update or remove the pre-push hook",
+    )
     p.set_defaults(handler=_cmd_sync)
 
 
@@ -178,11 +203,46 @@ def _add_action(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> Non
     block.add_argument("--no-block", dest="block", action="store_false")
     for name, text in (
         ("show", "print an action"),
-        ("edit", "open an action in $EDITOR"),
+        (
+            "edit",
+            "open an action in $VISUAL/$EDITOR (interactive; agents: use `action set` or edit the .md)",
+        ),
         ("rm", "delete an action"),
     ):
         a = asub.add_parser(name, help=text)
         a.add_argument("name")
+    st = asub.add_parser(
+        "set",
+        help="change an action's frontmatter without an editor",
+        description="Non-interactive: change fields of .keel/actions/<name>.md; the body is kept and the result "
+        "is validated before writing. Editing the .md file directly is fine too.",
+    )
+    st.add_argument("name")
+    st.add_argument("--title")
+    st.add_argument("--when", metavar="STAGES", help="comma-separated: push,pr,hotfix")
+    sblock = st.add_mutually_exclusive_group()
+    sblock.add_argument("--block", dest="block", action="store_true", default=None)
+    sblock.add_argument("--no-block", dest="block", action="store_false")
+    st.add_argument("--paths", metavar="GLOBS", help="comma-separated globs")
+    st.add_argument("--branches", metavar="BRANCHES", help="comma-separated target branches")
+    st.add_argument("--skip-labels", metavar="LABELS", help="comma-separated PR labels")
+    st.add_argument("--timeout", type=int, metavar="MINUTES")
+    st.add_argument("--run", metavar="CMD")
+    st.add_argument("--dir", metavar="DIR")
+    st.add_argument(
+        "--setup", metavar="TOOLS", help="comma-separated: go,node,python ('' for none)"
+    )
+    st.add_argument(
+        "--env",
+        action="append",
+        default=[],
+        metavar="NAME=VALUE",
+        help="set a plain environment variable for the command (repeatable)",
+    )
+    st.add_argument(
+        "--unset", action="append", default=[], metavar="FIELD", help="remove a field (repeatable)"
+    )
+    st.add_argument("--json", action="store_true", help="print machine-readable results")
     ren = asub.add_parser("rename", help="rename an action (and its baseline entries)")
     ren.add_argument("name")
     ren.add_argument("new_name")
@@ -195,7 +255,8 @@ def _add_setup(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
     st = ssub.add_parser(
         "status",
         help="what is done, what is not, and the single next step",
-        description="Exit 0 when every required step is done, 1 otherwise. Never reads key values.",
+        description="Exit codes: 0 = every required step is done; 1 = steps remain (not an error); "
+        "2 = configuration error. Never reads key values.",
     )
     st.add_argument("--json", action="store_true", help="print machine-readable results")
     st.add_argument(
@@ -214,6 +275,14 @@ def _add_setup(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
     mods = archsub.add_parser("modules", help="candidate modules and today's imports between them")
     mods.add_argument("--json", action="store_true", help="print machine-readable results")
     mods.add_argument("--draft", action="store_true", help="also print a draft keel:modules block")
+    mods.add_argument(
+        "--group",
+        action="append",
+        default=[],
+        metavar="NAME=PATH[,PATH...]",
+        help="a layer made of these directories/files; repeat, outermost layer first "
+        "(a layer may import the layers listed after it)",
+    )
     arch.set_defaults(handler=_cmd_arch)
     guide = sub.add_parser("guide", help="playbooks for coding agents")
     gsub = guide.add_subparsers(dest="guide_command", metavar="<command>", required=True)
@@ -318,8 +387,10 @@ def _cmd_check(args: argparse.Namespace) -> int:
         base=args.base,
         labels=tuple(args.label),
         json=args.json,
+        all_files=args.all_files,
+        verbose=args.verbose,
     )
-    ctx, results = run_check(git, opts, ai_reviewer=_ai_reviewer(git), stream=not args.json)
+    ctx, results = run_check(git, opts, ai_reviewer=_ai_reviewer(git))
     return print_results(ctx, results, as_json=args.json)
 
 
@@ -375,7 +446,9 @@ def _cmd_baseline(args: argparse.Namespace) -> int:
 
 def _cmd_sync(args: argparse.Namespace) -> int:
     git = Git.discover()
-    report = sync_run.sync(git, dry_run=args.dry_run, github=args.github, repo=args.repo)
+    report = sync_run.sync(
+        git, dry_run=args.dry_run, github=args.github, repo=args.repo, hook_mode=args.hook
+    )
     for line in report.lines:
         print(line)
     if report.changed and not args.dry_run:
@@ -448,6 +521,12 @@ def _cmd_init(args: argparse.Namespace) -> int:
         print(line)
     for note in notes:
         print(f"note: {note}")
+    written = [str(c.path) for c in plan.changes if c.action in ("create", "update")]
+    for path in git.ignored(written):
+        print(
+            f"warning: {path} is ignored by .gitignore, so it will not be committed. "
+            "Ask the user whether to un-ignore it (or leave it local on purpose)."
+        )
     if not args.dry_run:
         print("\nNext: run `keel setup status` — it shows the remaining steps and what to do next.")
     return 0
@@ -542,6 +621,44 @@ def _cmd_action(args: argparse.Namespace) -> int:
     elif cmd == "show":
         sys.stdout.write(manage.action_show(git, args.name))
         return 0
+    elif cmd == "set":
+
+        def split(value: str | None) -> list[str] | None:
+            return None if value is None else [v.strip() for v in value.split(",") if v.strip()]
+
+        path = manage.action_set(
+            git,
+            args.name,
+            {
+                "title": args.title,
+                "when": split(args.when),
+                "block": args.block,
+                "paths": split(args.paths),
+                "branches": split(args.branches),
+                "skip_labels": split(args.skip_labels),
+                "timeout": args.timeout,
+                "run": args.run,
+                "dir": args.dir,
+                "setup": split(args.setup),
+                "env": _env_updates(git, args.name, args.env),
+            },
+            args.unset,
+        )
+        if args.json:
+            a = actions_mod.load_one(git.root, args.name)
+            _emit(
+                {
+                    "updated": str(path),
+                    "when": [s.value for s in a.when],
+                    "block": a.block,
+                    "paths": list(a.paths),
+                    "run": a.run,
+                    "setup": list(a.setup),
+                    "env": dict(a.env),
+                }
+            )
+            return 0
+        print(f"updated {path}")
     elif cmd == "edit":
         print(f"saved {manage.action_edit(git, args.name)}")
     elif cmd == "rm":
@@ -550,6 +667,18 @@ def _cmd_action(args: argparse.Namespace) -> int:
         print(f"renamed to {manage.action_rename(git, args.name, args.new_name)}")
     print("Run `keel sync` to update the workflow and hooks.")
     return 0
+
+
+def _env_updates(git: Git, name: str, specs: list[str]) -> dict[str, str] | None:
+    if not specs:
+        return None
+    env = dict(actions_mod.load_one(git.root, name).env)
+    for spec in specs:
+        key, sep, value = spec.partition("=")
+        if not sep or not key:
+            raise KeelError(f"--env {spec!r}: expected NAME=VALUE")
+        env[key] = value
+    return env
 
 
 def _suggest_text(suggestions: list[dict[str, Any]]) -> str:
@@ -609,9 +738,29 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
     return 0
 
 
+def _parse_groups(specs: list[str]) -> list[tuple[str, tuple[str, ...]]]:
+    groups = []
+    for spec in specs:
+        name, sep, paths = spec.partition("=")
+        parts = tuple(p.strip().strip("/") for p in paths.split(",") if p.strip().strip("/"))
+        if not sep or not name.strip() or not parts:
+            raise KeelError(
+                f"--group {spec!r}: expected NAME=PATH[,PATH...], e.g. --group core=internal/model"
+            )
+        groups.append((name.strip(), parts))
+    return groups
+
+
 def _cmd_arch(args: argparse.Namespace) -> int:
     git = Git.discover()
     files = git.ls_files()
+    if args.group:
+        grouped = facts_mod.group_report(git.root, files, _parse_groups(args.group))
+        if args.json:
+            _emit(grouped)
+        else:
+            sys.stdout.write(facts_mod.print_groups(grouped))
+        return 0
     modules, deps = facts_mod.modules_and_edges(git.root, files)
     result: dict[str, Any] = {"candidates": modules, "dependencies": deps}
     declared = None

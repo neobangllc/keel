@@ -171,3 +171,21 @@ def action_rename(git: Git, old: str, new: str) -> Path:
         baseline.set(old, set())
         baseline.save(git.root)
     return target.relative_to(git.root)
+
+
+def action_set(
+    git: Git, name: str, updates: dict[str, object], unset: list[str] | None = None
+) -> Path:
+    """Change frontmatter fields without an editor; the body is kept. Validated before writing."""
+    action = actions_mod.load_one(git.root, name)
+    path = git.root / action.path
+    data, body = frontmatter.split(path.read_text(encoding="utf-8"), str(action.path))
+    for key in unset or []:
+        if key not in actions_mod.FIELDS:
+            raise KeelError(f"cannot unset unknown field {key!r}")
+        data.pop(key, None)
+    data.update({k: v for k, v in updates.items() if v is not None})
+    text = frontmatter.render(data, body)
+    actions_mod.parse(name, text, action.path)  # raises ConfigError with the reason
+    path.write_text(text, encoding="utf-8")
+    return action.path

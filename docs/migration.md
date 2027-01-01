@@ -26,7 +26,7 @@ git switch -c chore/keel-v4
 keel migrate --dry-run                # read the report
 keel migrate                          # writes config, actions, docs; never overwrites files
 keel check                            # run the converted actions locally
-keel baseline update                  # only if you relied on v3 baselines (see below)
+keel baseline init                    # record existing problems (replaces v3 baselines)
 keel update                           # pin the keel release by commit SHA
 keel sync                             # regenerate .github/workflows/keel.yml and the hook
 keel migrate --prune                  # optional: delete keel.yml and other v3 files
@@ -61,7 +61,7 @@ Then make `verify` the required check (`keel sync --github`, or import
 | `docker-service` (`dockerfile` rules) | [hadolint](examples/actions/hadolint.md) (DL3002 checks the user) or an AI action |
 | `actions.<name>.uses` | GitHub Actions cannot run locally; use `run:` or keep them in your own workflow |
 | `secrets` (gitleaks) | [gitleaks example](examples/actions/gitleaks.md) |
-| `.keel/baselines.txt` | fingerprints changed; run `keel baseline update` after migrating |
+| `.keel/baselines.txt` | fingerprints changed; run `keel baseline init` after migrating |
 | `ci_mode`, `ci_caller_job`, `aggregate_gate`, `skip_draft`, `codeowners`, `commit_scopes` | the generated workflow always has one `verify` gate |
 | components `hooks`, `pr-template`, `issue-templates`, `codeowners`, `dependabot`, `security-policy`, `editorconfig`, `gitignore`, `ai`, `docs`, `release` | the files stay in your repository; keel no longer generates or updates them |
 | presets `feishu-alerts`, `slack-alerts`, `production-service` | removed in 3.0 (keel-stack) |

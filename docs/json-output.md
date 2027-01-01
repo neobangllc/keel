@@ -9,7 +9,8 @@ Common exit codes: `0` success, `1` "not yet" (a step is incomplete or a check f
 
 ## `keel setup status --json`
 
-Exit `0` when every required step is done, `1` otherwise.
+Exit `0` when every required step is done, `1` when steps remain (not an error), `2` for a
+configuration error.
 
 ```json
 {
@@ -45,15 +46,20 @@ Exit `0`.
 | `sql` | `{files, directories: [{path, files}], migration_dirs}` |
 | `tree` | `[{path, files}]` down to `--depth` |
 | `modules` | candidate modules: `[{name, paths, files, language, imports, imported_by}]` |
-| `dependencies` | `[{from, to, imports}]` between candidate modules |
+| `dependencies` | `[{from, to, imports, test_imports}]` between candidate modules |
 | `tools` | `{name: installed}` for go, node, npm, pnpm, python3, uv, ruff, docker, semgrep, … |
 | `keel` | `{initialized, actions, actions_error, conventional_commits, declared_modules}` |
 
-## `keel arch modules --json [--draft]`
+## `keel arch modules --json [--draft] [--group ...]`
 
-Exit `0`. `{candidates, dependencies}` as in `inspect` (`modules`/`dependencies`); when
-`docs/architecture.md` declares modules, `declared: {modules, dependencies, violations}`;
-with `--draft`, `draft_block`: a complete `keel:modules` block allowing today's imports.
+Exit `0`. `{candidates, dependencies}` as in `inspect` (`modules`/`dependencies`); every
+dependency has `imports` (production code) and `test_imports`; modules have `imports` and
+`test_imports`. When `docs/architecture.md` declares modules,
+`declared: {modules, dependencies, violations}`; with `--draft`, `draft_block`: a complete
+`keel:modules` block allowing today's production imports, with test files excluded.
+
+With `--group`: `{groups, dependencies, violations: [{rule, count, examples}], unassigned:
+[{path, files}], draft_block}`.
 
 ## `keel action catalog --json`
 
@@ -77,6 +83,10 @@ created.
 
 Exit `0`; `2` when the name exists or the entry is unknown.
 `{"created": ".keel/actions/tests.md", "name": "tests", "run": "go test ./...", "kind": "command"}`
+
+## `keel action set NAME ... --json`
+
+Exit `0`; `2` when the result would be invalid. `{updated, when, block, paths, run, setup}`.
 
 ## `keel action list --json`
 
